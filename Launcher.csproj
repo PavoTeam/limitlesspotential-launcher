@@ -1,13 +1,55 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFrameworks Condition="$([MSBuild]::IsOSPlatform('Windows'))">net10.0;net10.0-windows</TargetFrameworks>
+    <TargetFrameworks Condition="!$([MSBuild]::IsOSPlatform('Windows'))">net10.0</TargetFrameworks>
+    <AssemblyName>LPLauncher</AssemblyName>
+    <OutputPath>$(SolutionDir)/../../Release/</OutputPath>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <GenerateTargetFrameworkAttribute>false</GenerateTargetFrameworkAttribute>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <UseWindowsForms Condition="'$(TargetFramework)' == 'net10.0-windows'">true</UseWindowsForms>
   </PropertyGroup>
 
+  <PropertyGroup Condition="'$(TargetFramework)' == 'net10.0-windows'">
+    <DefineConstants>$(DefineConstants);WINDOWS</DefineConstants>
+  </PropertyGroup>
+
+  <!-- Inject semantic from package.json -->
+  <Target Name="GenerateVersionConstants" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <PackageJsonContent>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)\..\package.json'))</PackageJsonContent>
+      <MajorVersion>$([System.Text.RegularExpressions.Regex]::Match($(PackageJsonContent), '"launcher"\s*:\s*\{[^}]*"version"\s*:\s*\[\s*(\d+)').Groups[1].Value)</MajorVersion>
+      <MinorVersion>$([System.Text.RegularExpressions.Regex]::Match($(PackageJsonContent), '"launcher"\s*:\s*\{[^}]*"version"\s*:\s*\[\s*\d+\s*,\s*(\d+)').Groups[1].Value)</MinorVersion>
+      <PatchVersion>$([System.Text.RegularExpressions.Regex]::Match($(PackageJsonContent), '"launcher"\s*:\s*\{[^}]*"version"\s*:\s*\[\s*\d+\s*,\s*\d+\s*,\s*(\d+)').Groups[1].Value)</PatchVersion>
+      <GeneratedCode>
+public static class g_ProjectInfo
+{
+	public static readonly Utils.SemanticVersion Version = new Utils.SemanticVersion( $(MajorVersion), $(MinorVersion), $(PatchVersion) )%3B
+}
+      </GeneratedCode>
+    </PropertyGroup>
+    <WriteLinesToFile File="$(IntermediateOutputPath)g_ProjectInfo.g.cs" Lines="$(GeneratedCode)" Overwrite="true" />
+    <ItemGroup>
+      <Compile Include="$(IntermediateOutputPath)g_ProjectInfo.g.cs" />
+    </ItemGroup>
+  </Target>
+
   <ItemGroup>
+    <Compile Include="..\utils\SemanticVersion.cs">
+      <Link>SemanticVersion.cs</Link>
+    </Compile>
+    <Compile Include="..\utils\Steam\Path.cs">
+      <Link>Path.cs</Link>
+    </Compile>
+    <Content Include="..\package.json">
+      <Link>package.json</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>Never</CopyToPublishDirectory>
+    </Content>
     <PackageReference Include="Veldrid.ImGui" Version="5.89.2-ga121087cad" />
     <PackageReference Include="Veldrid.StartupUtilities" Version="4.9.0" />
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
   </ItemGroup>
 </Project>
