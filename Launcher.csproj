@@ -4,7 +4,9 @@
     <TargetFrameworks Condition="$([MSBuild]::IsOSPlatform('Windows'))">net10.0;net10.0-windows</TargetFrameworks>
     <TargetFrameworks Condition="!$([MSBuild]::IsOSPlatform('Windows'))">net10.0</TargetFrameworks>
     <AssemblyName>LPLauncher</AssemblyName>
-    <OutputPath>$(SolutionDir)/../../Release/</OutputPath>
+    <OutputPath>$(MSBuildProjectDirectory)/../../build/Release/</OutputPath>
+    <PublishDir Condition="'$(RuntimeIdentifier)' == 'linux-x64'">$(MSBuildProjectDirectory)/../../build/Release/linux/</PublishDir>
+    <PublishDir Condition="'$(RuntimeIdentifier)' == 'win-x64'">$(MSBuildProjectDirectory)/../../build/Release/windows/</PublishDir>
     <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
     <GenerateTargetFrameworkAttribute>false</GenerateTargetFrameworkAttribute>
     <ImplicitUsings>enable</ImplicitUsings>
