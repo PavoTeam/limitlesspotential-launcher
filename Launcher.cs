@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Numerics;
+using System.Runtime.InteropServices;
 using System.Text.Json.Serialization;
 using ImGuiNET;
 using Veldrid;
@@ -7,6 +8,16 @@ using Veldrid.Sdl2;
 using Veldrid.StartupUtilities;
 
 namespace Launcher;
+
+internal enum LogLevel
+{
+	Info,
+	Success,
+	Warning,
+	Error
+}
+
+internal readonly record struct LogEntry(DateTime Time, LogLevel Level, string Message);
 
 internal static class Program
 {
@@ -26,6 +37,9 @@ internal static class Program
 	private static string? m_DirectoryBrowserError;
 	private static readonly List<string> m_DirectoryBrowserEntries = new();
 
+	private const int MaxLogEntries = 500;
+	private static readonly List<LogEntry> m_Logs = new();
+
 	private static readonly ImGuiWindowFlags LauncherWindowFlags =
 		ImGuiWindowFlags.NoDecoration |
 		ImGuiWindowFlags.NoMove |
@@ -36,6 +50,8 @@ internal static class Program
 
 	private static readonly Vector4 WarningColor = new( 1f, 0.75f, 0.25f, 1f );
 	private static readonly Vector4 ErrorColor = new( 1f, 0.35f, 0.35f, 1f );
+	private static readonly Vector4 SuccessColor = new( 0.55f, 0.85f, 0.55f, 1f );
+	private static readonly Vector4 InfoColor = new( 0.80f, 0.80f, 0.84f, 1f );
 	private static readonly Vector4 InvalidFrameColor = new( 0.42f, 0.12f, 0.12f, 1f );
 	private static readonly Vector4 InvalidFrameHoveredColor = new( 0.50f, 0.15f, 0.15f, 1f );
 	private static readonly Vector4 InvalidFrameActiveColor = new( 0.56f, 0.18f, 0.18f, 1f );
@@ -46,6 +62,7 @@ internal static class Program
 	[STAThread]
 	private static void Main()
 	{
+		Log( $"Launcher {g_ProjectInfo.Version} starting on {RuntimeInformation.OSDescription} ({RuntimeInformation.ProcessArchitecture})." );
 		RunWindow();
 	}
 
@@ -74,6 +91,9 @@ internal static class Program
 			graphicsDeviceOptions,
 			out Sdl2Window window,
 			out GraphicsDevice graphicsDevice);
+
+		Log( $"Window created ({window.Width}x{window.Height})." );
+		Log( $"Graphics backend: {graphicsDevice.BackendType}." );
 
 		using GraphicsDevice graphicsDeviceLifetime = graphicsDevice;
 		using CommandList commandList = graphicsDevice.ResourceFactory.CreateCommandList();
@@ -130,6 +150,10 @@ internal static class Program
 		ImGui.SetNextWindowSize( ImGui.GetIO().DisplaySize, ImGuiCond.Always );
 		ImGui.Begin( "Launcher", LauncherWindowFlags );
 
+		float consoleHeight = Math.Clamp( ImGui.GetContentRegionAvail().Y * 0.32f, 120f, 280f );
+
+		ImGui.BeginChild( "##launcherContent", new Vector2( 0, -consoleHeight - ImGui.GetStyle().ItemSpacing.Y ) );
+
 		ImGui.TextUnformatted( $"Game version: <Unimplemented>" );
 		ImGui.TextUnformatted( $"Launcher version: {g_ProjectInfo.Version}" );
 
@@ -157,10 +181,18 @@ internal static class Program
 			ImGui.PopStyleColor( 3 );
 		}
 
+		if( ImGui.IsItemDeactivatedAfterEdit() )
+		{
+			Log(
+				$"Game directory: {halfLifeDirectory}",
+				FindGameExecutable( halfLifeDirectory ) is not null ? LogLevel.Info : LogLevel.Warning );
+		}
+
 		ImGui.SameLine();
 		if( ImGui.Button( "Browse..." ) )
 		{
 			m_DirectoryBrowserRequested = true;
+			Log( "Opening the directory browser." );
 		}
 
 		if( !directoryValid )
@@ -198,12 +230,77 @@ internal static class Program
 		if( statusMessage is not null )
 		{
 			ImGui.Spacing();
-			ImGui.TextColored( statusIsError ? ErrorColor : new Vector4( 0.55f, 0.85f, 0.55f, 1f ), statusIsError ? $"Error: {statusMessage}" : statusMessage );
+			ImGui.TextColored( statusIsError ? ErrorColor : SuccessColor, statusIsError ? $"Error: {statusMessage}" : statusMessage );
 		}
+
+		ImGui.EndChild();
+
+		DrawConsole( consoleHeight );
 
 		DrawDirectoryBrowser();
 
 		ImGui.End();
+	}
+
+	private static void DrawConsole( float height )
+	{
+		ImGui.BeginChild( "##console", new Vector2( 0, height ), true );
+
+		ImGui.TextUnformatted( "Console" );
+		ImGui.SameLine();
+
+		if( ImGui.Button( "Clear" ) )
+		{
+			m_Logs.Clear();
+			Log( "Console cleared." );
+		}
+
+		ImGui.SameLine();
+		ImGui.TextDisabled( $"{m_Logs.Count} entries" );
+
+		ImGui.BeginChild(
+			"##consoleScroll",
+			new Vector2( 0, ImGui.GetContentRegionAvail().Y ),
+			false,
+			ImGuiWindowFlags.HorizontalScrollbar );
+
+		bool wasAtBottom = ImGui.GetScrollY() >= ImGui.GetScrollMaxY() - 1f;
+
+		foreach( LogEntry entry in m_Logs )
+		{
+			ImGui.PushStyleColor( ImGuiCol.Text, GetLogColor( entry.Level ) );
+			ImGui.TextUnformatted( $"[{entry.Time:HH:mm:ss}] {entry.Message}" );
+			ImGui.PopStyleColor();
+		}
+
+		if( wasAtBottom )
+		{
+			ImGui.SetScrollHereY( 1f );
+		}
+
+		ImGui.EndChild();
+		ImGui.EndChild();
+	}
+
+	private static void Log( string message, LogLevel level = LogLevel.Info )
+	{
+		m_Logs.Add( new LogEntry( DateTime.Now, level, message ) );
+
+		if( m_Logs.Count > MaxLogEntries )
+		{
+			m_Logs.RemoveRange( 0, m_Logs.Count - MaxLogEntries );
+		}
+	}
+
+	private static Vector4 GetLogColor( LogLevel level )
+	{
+		return level switch
+		{
+			LogLevel.Success => SuccessColor,
+			LogLevel.Warning => WarningColor,
+			LogLevel.Error => ErrorColor,
+			_ => InfoColor
+		};
 	}
 
 	private static void DetectHalfLifeDirectory()
@@ -218,6 +315,21 @@ internal static class Program
 		if( string.IsNullOrWhiteSpace( m_HalfLifeDirectory ) )
 		{
 			m_HalfLifeDirectory = Utils.Steam.Path.HalfLife();
+		}
+
+		string? executablePath = FindGameExecutable( m_HalfLifeDirectory ?? string.Empty );
+
+		if( executablePath is not null )
+		{
+			Log( $"Half-Life auto-detected: {executablePath}", LogLevel.Success );
+		}
+		else if( !string.IsNullOrWhiteSpace( m_HalfLifeDirectory ) )
+		{
+			Log( $"Steam folder found but no Half-Life executable in: {m_HalfLifeDirectory}", LogLevel.Warning );
+		}
+		else
+		{
+			Log( "Half-Life was not auto-detected. Select the game folder manually.", LogLevel.Warning );
 		}
 	}
 
@@ -331,6 +443,7 @@ internal static class Program
 		if( ImGui.Button( "Select this folder" ) )
 		{
 			m_HalfLifeDirectory = m_DirectoryBrowserPath;
+			Log( $"Game directory set to {m_HalfLifeDirectory}" );
 			m_DirectoryBrowserVisible = false;
 			ImGui.CloseCurrentPopup();
 		}
@@ -339,6 +452,7 @@ internal static class Program
 
 		if( ImGui.Button( "Cancel" ) )
 		{
+			Log( "Directory selection cancelled." );
 			m_DirectoryBrowserVisible = false;
 			ImGui.CloseCurrentPopup();
 		}
@@ -351,6 +465,7 @@ internal static class Program
 		if( string.IsNullOrWhiteSpace( path ) )
 		{
 			m_DirectoryBrowserError = "Enter a directory path.";
+			Log( m_DirectoryBrowserError, LogLevel.Warning );
 			return;
 		}
 
@@ -363,12 +478,14 @@ internal static class Program
 		catch( Exception error ) when( error is ArgumentException or NotSupportedException or PathTooLongException )
 		{
 			m_DirectoryBrowserError = error.Message;
+			Log( $"Invalid directory path: {error.Message}", LogLevel.Warning );
 			return;
 		}
 
 		if( !Directory.Exists( fullPath ) )
 		{
 			m_DirectoryBrowserError = $"Directory not found: {fullPath}";
+			Log( m_DirectoryBrowserError, LogLevel.Warning );
 			return;
 		}
 
@@ -397,6 +514,7 @@ internal static class Program
 		catch( Exception error ) when( error is IOException or UnauthorizedAccessException or ArgumentException )
 		{
 			m_DirectoryBrowserError = error.Message;
+			Log( $"Could not read {m_DirectoryBrowserPath}: {error.Message}", LogLevel.Warning );
 		}
 	}
 
@@ -405,6 +523,7 @@ internal static class Program
 		if( string.IsNullOrWhiteSpace( halfLifeDirectory ) )
 		{
 			statusMessage = "Select the Half-Life directory first.";
+			Log( statusMessage, LogLevel.Error );
 			return false;
 		}
 
@@ -413,8 +532,11 @@ internal static class Program
 		if( executablePath is null )
 		{
 			statusMessage = $"Could not find {string.Join( " or ", GameExecutables )} in the selected directory.";
+			Log( statusMessage, LogLevel.Error );
 			return false;
 		}
+
+		Log( $"Launching: {executablePath}" );
 
 		try
 		{
@@ -429,31 +551,19 @@ internal static class Program
 			if( gameProcess is null )
 			{
 				statusMessage = "The game executable did not start.";
+				Log( statusMessage, LogLevel.Error );
 				return false;
 			}
 
 			gameProcess.Dispose();
 			statusMessage = "Half-Life launched.";
+			Log( statusMessage, LogLevel.Success );
 			return true;
 		}
-		catch( IOException error )
+		catch( Exception error ) when( error is IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception )
 		{
 			statusMessage = error.Message;
-			return false;
-		}
-		catch( UnauthorizedAccessException error )
-		{
-			statusMessage = error.Message;
-			return false;
-		}
-		catch( InvalidOperationException error )
-		{
-			statusMessage = error.Message;
-			return false;
-		}
-		catch( System.ComponentModel.Win32Exception error )
-		{
-			statusMessage = error.Message;
+			Log( $"Failed to launch Half-Life: {error.Message}", LogLevel.Error );
 			return false;
 		}
 	}
