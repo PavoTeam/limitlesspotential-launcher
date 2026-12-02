@@ -1,5 +1,3 @@
-#pragma warning disable CA1416
-
 using System.Diagnostics;
 using System.Numerics;
 using System.Text.Json.Serialization;
@@ -8,89 +6,45 @@ using Veldrid;
 using Veldrid.Sdl2;
 using Veldrid.StartupUtilities;
 
-#if WINDOWS
-using System.Windows.Forms;
-#endif
-
 namespace Launcher;
 
 internal static class Program
 {
-    private const string WindowTitle = "Limitless Potential Launcher";
+	private const string WindowTitle = "Limitless Potential Launcher";
+	private const string DirectoryBrowserTitle = "Select the Half-Life folder";
+	private const int PathBufferSize = 1024;
+
+	private static readonly string[] WindowsGameExecutables = { "hl.exe" };
+	private static readonly string[] UnixGameExecutables = { "hl", "hl.sh", "hl_linux" };
 
 	private static string? m_HalfLifeDirectory;
-	private static bool m_HalfLifeDirectoryUserChange;
+	private static bool m_HalfLifeDirectoryDetected;
 
-	private static string GetGameExecutableName()
+	private static bool m_DirectoryBrowserRequested;
+	private static bool m_DirectoryBrowserVisible;
+	private static string m_DirectoryBrowserPath = string.Empty;
+	private static string? m_DirectoryBrowserError;
+	private static readonly List<string> m_DirectoryBrowserEntries = new();
+
+	private static readonly ImGuiWindowFlags LauncherWindowFlags =
+		ImGuiWindowFlags.NoDecoration |
+		ImGuiWindowFlags.NoMove |
+		ImGuiWindowFlags.NoResize |
+		ImGuiWindowFlags.NoSavedSettings |
+		ImGuiWindowFlags.NoCollapse |
+		ImGuiWindowFlags.NoNavFocus;
+
+	private static readonly Vector4 WarningColor = new( 1f, 0.75f, 0.25f, 1f );
+	private static readonly Vector4 ErrorColor = new( 1f, 0.35f, 0.35f, 1f );
+
+	[STAThread]
+	private static void Main()
 	{
-		return OperatingSystem.IsWindows() ? "hl.exe" : "hl";
-	}
-
-	private static string GetHalfLifeDirectory()
-	{
-		if( !m_HalfLifeDirectoryUserChange )
-		{
-			if( string.IsNullOrWhiteSpace( m_HalfLifeDirectory ) )
-				m_HalfLifeDirectory = Utils.Steam.Path.HalfLife();
-
-			if( !string.IsNullOrWhiteSpace( m_HalfLifeDirectory )
-			&& Directory.Exists( m_HalfLifeDirectory )
-			&& File.Exists( Path.Join( m_HalfLifeDirectory, GetGameExecutableName() ) ) )
-			{
-				return m_HalfLifeDirectory;
-			}
-
-#if WINDOWS
-			DialogResult result = MessageBox.Show("Half-Life was not found. Select the game folder containing the game executable to continue.",
-				WindowTitle, MessageBoxButtons.OKCancel, MessageBoxIcon.Information);
-
-			if( result == DialogResult.Cancel )
-			{
-				Environment.Exit(0);
-				return null;
-			}
-#else
-			m_HalfLifeDirectoryUserChange = false;
-			return m_HalfLifeDirectory ?? string.Empty;
-#endif
-		}
-
-#if WINDOWS
-		using( FolderBrowserDialog dialog = new FolderBrowserDialog() )
-		{
-			dialog.Description = "Select the Half-Life folder containing hl.exe.";
-			dialog.SelectedPath = m_HalfLifeDirectory is not null && Directory.Exists( m_HalfLifeDirectory ) ? m_HalfLifeDirectory : string.Empty;
-			dialog.ShowNewFolderButton = false;
-
-			_ = dialog.ShowDialog();
-
-			m_HalfLifeDirectory = dialog.SelectedPath;
-			m_HalfLifeDirectoryUserChange = false;
-
-			return GetHalfLifeDirectory();
-		}
-#else
-		m_HalfLifeDirectoryUserChange = false;
-		return m_HalfLifeDirectory ?? string.Empty;
-#endif
-	}
-
-    private static readonly ImGuiWindowFlags LauncherWindowFlags =
-        ImGuiWindowFlags.NoDecoration |
-        ImGuiWindowFlags.NoMove |
-        ImGuiWindowFlags.NoResize |
-        ImGuiWindowFlags.NoSavedSettings |
-        ImGuiWindowFlags.NoCollapse |
-        ImGuiWindowFlags.NoNavFocus;
-
-    [STAThread]
-    private static void Main()
-    {
 		RunWindow();
-    }
+	}
 
-    private static void RunWindow()
-    {
+	private static void RunWindow()
+	{
 		WindowCreateInfo windowCreateInfo = new WindowCreateInfo
 		{
 			X = 100,
@@ -101,192 +55,392 @@ internal static class Program
 			WindowTitle = WindowTitle
 		};
 
-        GraphicsDeviceOptions graphicsDeviceOptions = new GraphicsDeviceOptions(
-            debug: false,
-            swapchainDepthFormat: null,
-            syncToVerticalBlank: true,
-            resourceBindingModel: ResourceBindingModel.Improved,
-            preferStandardClipSpaceYDirection: true,
-            preferDepthRangeZeroToOne: true);
+		GraphicsDeviceOptions graphicsDeviceOptions = new GraphicsDeviceOptions(
+			debug: false,
+			swapchainDepthFormat: null,
+			syncToVerticalBlank: true,
+			resourceBindingModel: ResourceBindingModel.Improved,
+			preferStandardClipSpaceYDirection: true,
+			preferDepthRangeZeroToOne: true);
 
-        VeldridStartup.CreateWindowAndGraphicsDevice(
-            windowCreateInfo,
-            graphicsDeviceOptions,
-            out Sdl2Window window,
-            out GraphicsDevice graphicsDevice);
-			using GraphicsDevice graphicsDeviceLifetime = graphicsDevice;
-			using CommandList commandList = graphicsDevice.ResourceFactory.CreateCommandList();
-			using ImGuiRenderer imguiRenderer = new ImGuiRenderer(
-            graphicsDevice,
-            graphicsDevice.MainSwapchain.Framebuffer.OutputDescription,
-            window.Width,
-            window.Height);
-#if WINDOWS
-        IWin32Window dialogOwner = new WindowHandleWrapper( window.Handle );
-#endif
+		VeldridStartup.CreateWindowAndGraphicsDevice(
+			windowCreateInfo,
+			graphicsDeviceOptions,
+			out Sdl2Window window,
+			out GraphicsDevice graphicsDevice);
 
-        window.Resized += () =>
-        {
-            graphicsDevice.MainSwapchain.Resize( (uint)window.Width, (uint)window.Height );
-            imguiRenderer.WindowResized( window.Width, window.Height );
-        };
+		using GraphicsDevice graphicsDeviceLifetime = graphicsDevice;
+		using CommandList commandList = graphicsDevice.ResourceFactory.CreateCommandList();
+		using ImGuiRenderer imguiRenderer = new ImGuiRenderer(
+			graphicsDevice,
+			graphicsDevice.MainSwapchain.Framebuffer.OutputDescription,
+			window.Width,
+			window.Height);
 
-        Stopwatch stopwatch = Stopwatch.StartNew();
-        TimeSpan previousFrameTime = stopwatch.Elapsed;
-        string? statusMessage = null;
-        bool statusIsError = false;
+		window.Resized += () =>
+		{
+			graphicsDevice.MainSwapchain.Resize( (uint)window.Width, (uint)window.Height );
+			imguiRenderer.WindowResized( window.Width, window.Height );
+		};
 
-        while( window.Exists )
-        {
-            InputSnapshot input = window.PumpEvents();
-            if( !window.Exists )
-            {
-                break;
-            }
+		Stopwatch stopwatch = Stopwatch.StartNew();
+		TimeSpan previousFrameTime = stopwatch.Elapsed;
+		string? statusMessage = null;
+		bool statusIsError = false;
 
-            TimeSpan currentFrameTime = stopwatch.Elapsed;
-            float deltaSeconds = (float)(currentFrameTime - previousFrameTime).TotalSeconds;
-            previousFrameTime = currentFrameTime;
+		while( window.Exists )
+		{
+			InputSnapshot input = window.PumpEvents();
+			if( !window.Exists )
+			{
+				break;
+			}
 
-            imguiRenderer.Update( deltaSeconds, input );
-            DrawLauncher( ref statusMessage, ref statusIsError );
+			TimeSpan currentFrameTime = stopwatch.Elapsed;
+			float deltaSeconds = (float)(currentFrameTime - previousFrameTime).TotalSeconds;
+			previousFrameTime = currentFrameTime;
 
-            commandList.Begin();
-            commandList.SetFramebuffer( graphicsDevice.MainSwapchain.Framebuffer );
-            commandList.ClearColorTarget( 0, new RgbaFloat( 0.10f, 0.10f, 0.12f, 1f ) );
-            imguiRenderer.Render( graphicsDevice, commandList );
-            commandList.End();
+			imguiRenderer.Update( deltaSeconds, input );
+			DrawLauncher( ref statusMessage, ref statusIsError );
 
-            graphicsDevice.SubmitCommands( commandList );
-            graphicsDevice.SwapBuffers( graphicsDevice.MainSwapchain );
-        }
+			commandList.Begin();
+			commandList.SetFramebuffer( graphicsDevice.MainSwapchain.Framebuffer );
+			commandList.ClearColorTarget( 0, new RgbaFloat( 0.10f, 0.10f, 0.12f, 1f ) );
+			imguiRenderer.Render( graphicsDevice, commandList );
+			commandList.End();
 
-        graphicsDevice.WaitForIdle();
-    }
+			graphicsDevice.SubmitCommands( commandList );
+			graphicsDevice.SwapBuffers( graphicsDevice.MainSwapchain );
+		}
 
-    private static void DrawLauncher( ref string? statusMessage, ref bool statusIsError )
-    {
-        ImGui.SetNextWindowPos( Vector2.Zero, ImGuiCond.Always );
-        ImGui.SetNextWindowSize( ImGui.GetIO().DisplaySize, ImGuiCond.Always );
-        ImGui.Begin( "Launcher", LauncherWindowFlags );
+		graphicsDevice.WaitForIdle();
+	}
 
-        ImGui.TextUnformatted( $"Game version: <Unimplemented>" );
-        ImGui.TextUnformatted( $"Launcher version: {g_ProjectInfo.Version}" );
+	private static void DrawLauncher( ref string? statusMessage, ref bool statusIsError )
+	{
+		DetectHalfLifeDirectory();
+
+		ImGui.SetNextWindowPos( Vector2.Zero, ImGuiCond.Always );
+		ImGui.SetNextWindowSize( ImGui.GetIO().DisplaySize, ImGuiCond.Always );
+		ImGui.Begin( "Launcher", LauncherWindowFlags );
+
+		ImGui.TextUnformatted( $"Game version: <Unimplemented>" );
+		ImGui.TextUnformatted( $"Launcher version: {g_ProjectInfo.Version}" );
 
 		ImGui.Separator();
 
-		string halfLifeDirectory = GetHalfLifeDirectory();
-
-		if( OperatingSystem.IsWindows() )
-		{
-			ImGui.AlignTextToFramePadding();
-			if( ImGui.Button( "Change Game directory" ) )
-				m_HalfLifeDirectoryUserChange = true;
-			ImGui.SameLine();
-		}
+		string halfLifeDirectory = m_HalfLifeDirectory ?? string.Empty;
 
 		ImGui.SetNextItemWidth( 512 );
-		ImGuiInputTextFlags directoryFlags = OperatingSystem.IsWindows() ? ImGuiInputTextFlags.ReadOnly : ImGuiInputTextFlags.None;
-		ImGui.InputText( "##halfLifeDirectory", ref halfLifeDirectory, 512, directoryFlags );
+		if( ImGui.InputText( "Game directory", ref halfLifeDirectory, PathBufferSize ) )
+		{
+			m_HalfLifeDirectory = halfLifeDirectory;
+		}
 
-		m_HalfLifeDirectory = halfLifeDirectory;
+		ImGui.SameLine();
+		if( ImGui.Button( "Browse..." ) )
+		{
+			m_DirectoryBrowserRequested = true;
+		}
+
+		if( !string.IsNullOrWhiteSpace( halfLifeDirectory ) && FindGameExecutable( halfLifeDirectory ) is null )
+		{
+			ImGui.TextColored( WarningColor, $"No {string.Join( " or ", GetGameExecutableNames() )} was found in this directory." );
+		}
+
+		ImGui.Spacing();
 
 		if( ImGui.Button( "Launch Half-Life" ) )
 		{
-			statusIsError = !TryLaunchGame( halfLifeDirectory, out statusMessage );
+			statusIsError = !TryLaunchGame( m_HalfLifeDirectory, out statusMessage );
 		}
 
-        if( statusMessage is not null )
-        {
-            ImGui.Spacing();
-            ImGui.TextUnformatted( statusIsError ? $"Error: {statusMessage}" : statusMessage );
-        }
+		ImGui.SameLine();
+		if( ImGui.Button( "Exit" ) )
+		{
+			Environment.Exit( 0 );
+		}
 
-        ImGui.Spacing();
+		if( statusMessage is not null )
+		{
+			ImGui.Spacing();
+			ImGui.TextColored( statusIsError ? ErrorColor : new Vector4( 0.55f, 0.85f, 0.55f, 1f ), statusIsError ? $"Error: {statusMessage}" : statusMessage );
+		}
 
-        if( ImGui.Button( "Exit" ) )
-        {
-			Environment.Exit(0);
-        }
+		DrawDirectoryBrowser();
 
 		ImGui.End();
-    }
+	}
 
-    private static bool TryLaunchGame( string? halfLifeDirectory, out string statusMessage )
-    {
+	private static void DetectHalfLifeDirectory()
+	{
+		if( m_HalfLifeDirectoryDetected )
+		{
+			return;
+		}
+
+		m_HalfLifeDirectoryDetected = true;
+
+		if( string.IsNullOrWhiteSpace( m_HalfLifeDirectory ) )
+		{
+			m_HalfLifeDirectory = Utils.Steam.Path.HalfLife();
+		}
+	}
+
+	private static string[] GetGameExecutableNames()
+	{
+		return OperatingSystem.IsWindows() ? WindowsGameExecutables : UnixGameExecutables;
+	}
+
+	private static string? FindGameExecutable( string directory )
+	{
+		if( string.IsNullOrWhiteSpace( directory ) || !Directory.Exists( directory ) )
+		{
+			return null;
+		}
+
+		foreach( string name in GetGameExecutableNames() )
+		{
+			string candidate = Path.Join( directory, name );
+
+			if( File.Exists( candidate ) )
+			{
+				return candidate;
+			}
+		}
+
+		return null;
+	}
+
+	private static void DrawDirectoryBrowser()
+	{
+		if( m_DirectoryBrowserRequested )
+		{
+			m_DirectoryBrowserRequested = false;
+			m_DirectoryBrowserVisible = true;
+
+			string startDirectory = m_HalfLifeDirectory ?? string.Empty;
+
+			if( string.IsNullOrWhiteSpace( startDirectory ) || !Directory.Exists( startDirectory ) )
+			{
+				startDirectory = Environment.GetFolderPath( Environment.SpecialFolder.UserProfile );
+			}
+
+			SetBrowserDirectory( startDirectory );
+			ImGui.OpenPopup( DirectoryBrowserTitle );
+		}
+
+		if( !m_DirectoryBrowserVisible )
+		{
+			return;
+		}
+
+		ImGui.SetNextWindowSize( new Vector2( 640, 480 ), ImGuiCond.Appearing );
+
+		if( !ImGui.BeginPopupModal( DirectoryBrowserTitle, ref m_DirectoryBrowserVisible, ImGuiWindowFlags.NoSavedSettings ) )
+		{
+			return;
+		}
+
+		ImGui.TextUnformatted( "Current folder (type a path and press Enter):" );
+		ImGui.SetNextItemWidth( -1 );
+
+		string browserPath = m_DirectoryBrowserPath;
+
+		if( ImGui.InputText( "##directoryBrowserPath", ref browserPath, PathBufferSize, ImGuiInputTextFlags.EnterReturnsTrue ) )
+		{
+			SetBrowserDirectory( browserPath );
+		}
+
+		ImGui.Spacing();
+
+		string? navigateTo = null;
+
+		ImGui.BeginChild( "##directoryBrowserEntries", new Vector2( 0, -80 ), true );
+
+		DirectoryInfo? parent = Directory.GetParent( m_DirectoryBrowserPath );
+
+		if( parent is not null && ImGui.Selectable( ".." ) )
+		{
+			navigateTo = parent.FullName;
+		}
+
+		foreach( string directory in m_DirectoryBrowserEntries )
+		{
+			string name = Path.GetFileName( directory );
+
+			if( ImGui.Selectable( string.IsNullOrEmpty( name ) ? directory : name ) )
+			{
+				navigateTo = directory;
+			}
+		}
+
+		ImGui.EndChild();
+
+		if( navigateTo is not null )
+		{
+			SetBrowserDirectory( navigateTo );
+		}
+
+		if( m_DirectoryBrowserError is not null )
+		{
+			ImGui.TextColored( ErrorColor, m_DirectoryBrowserError );
+		}
+
+		if( ImGui.Button( "Up" ) )
+		{
+			DirectoryInfo? parentDirectory = Directory.GetParent( m_DirectoryBrowserPath );
+
+			if( parentDirectory is not null )
+			{
+				SetBrowserDirectory( parentDirectory.FullName );
+			}
+		}
+
+		ImGui.SameLine();
+
+		if( ImGui.Button( "Select this folder" ) )
+		{
+			m_HalfLifeDirectory = m_DirectoryBrowserPath;
+			m_DirectoryBrowserVisible = false;
+			ImGui.CloseCurrentPopup();
+		}
+
+		ImGui.SameLine();
+
+		if( ImGui.Button( "Cancel" ) )
+		{
+			m_DirectoryBrowserVisible = false;
+			ImGui.CloseCurrentPopup();
+		}
+
+		ImGui.EndPopup();
+	}
+
+	private static void SetBrowserDirectory( string path )
+	{
+		if( string.IsNullOrWhiteSpace( path ) )
+		{
+			m_DirectoryBrowserError = "Enter a directory path.";
+			return;
+		}
+
+		string fullPath;
+
+		try
+		{
+			fullPath = Path.GetFullPath( path );
+		}
+		catch( Exception error ) when( error is ArgumentException or NotSupportedException or PathTooLongException )
+		{
+			m_DirectoryBrowserError = error.Message;
+			return;
+		}
+
+		if( !Directory.Exists( fullPath ) )
+		{
+			m_DirectoryBrowserError = $"Directory not found: {fullPath}";
+			return;
+		}
+
+		m_DirectoryBrowserPath = fullPath;
+		RefreshBrowserEntries();
+	}
+
+	private static void RefreshBrowserEntries()
+	{
+		m_DirectoryBrowserEntries.Clear();
+		m_DirectoryBrowserError = null;
+
+		try
+		{
+			EnumerationOptions options = new EnumerationOptions
+			{
+				IgnoreInaccessible = true,
+				RecurseSubdirectories = false,
+				AttributesToSkip = 0
+			};
+
+			m_DirectoryBrowserEntries.AddRange(
+				Directory.EnumerateDirectories( m_DirectoryBrowserPath, "*", options )
+					.OrderBy( entry => Path.GetFileName( entry ), StringComparer.OrdinalIgnoreCase ) );
+		}
+		catch( Exception error ) when( error is IOException or UnauthorizedAccessException or ArgumentException )
+		{
+			m_DirectoryBrowserError = error.Message;
+		}
+	}
+
+	private static bool TryLaunchGame( string? halfLifeDirectory, out string statusMessage )
+	{
 		if( string.IsNullOrWhiteSpace( halfLifeDirectory ) )
 		{
 			statusMessage = "Select the Half-Life directory first.";
 			return false;
 		}
 
-		string executablePath = Path.Join( halfLifeDirectory, GetGameExecutableName() );
+		string? executablePath = FindGameExecutable( halfLifeDirectory );
 
-        try
-        {
-            Process? gameProcess = Process.Start(
-                new ProcessStartInfo
-                {
-                    FileName = executablePath,
-                    WorkingDirectory = halfLifeDirectory,
-                    UseShellExecute = true
-                });
-            if( gameProcess is null )
-            {
-                statusMessage = "The game executable did not start.";
-                return false;
-            }
+		if( executablePath is null )
+		{
+			statusMessage = $"Could not find {string.Join( " or ", GetGameExecutableNames() )} in the selected directory.";
+			return false;
+		}
 
-            gameProcess.Dispose();
-            statusMessage = "Half-Life launched.";
-            return true;
-        }
-        catch( IOException error )
-        {
-            statusMessage = error.Message;
-            return false;
-        }
-        catch( UnauthorizedAccessException error )
-        {
-            statusMessage = error.Message;
-            return false;
-        }
-        catch( InvalidOperationException error )
-        {
-            statusMessage = error.Message;
-            return false;
-        }
-        catch( System.ComponentModel.Win32Exception error )
-        {
-            statusMessage = error.Message;
-            return false;
-        }
-    }
+		try
+		{
+			Process? gameProcess = Process.Start(
+				new ProcessStartInfo
+				{
+					FileName = executablePath,
+					WorkingDirectory = halfLifeDirectory,
+					UseShellExecute = false
+				} );
 
-    private sealed class PackageManifest
-    {
-        [JsonPropertyName( "game" )]
-        public PackageEntry? Game { get; set; }
+			if( gameProcess is null )
+			{
+				statusMessage = "The game executable did not start.";
+				return false;
+			}
 
-        [JsonPropertyName( "launcher" )]
-        public PackageEntry? Launcher { get; set; }
-    }
+			gameProcess.Dispose();
+			statusMessage = "Half-Life launched.";
+			return true;
+		}
+		catch( IOException error )
+		{
+			statusMessage = error.Message;
+			return false;
+		}
+		catch( UnauthorizedAccessException error )
+		{
+			statusMessage = error.Message;
+			return false;
+		}
+		catch( InvalidOperationException error )
+		{
+			statusMessage = error.Message;
+			return false;
+		}
+		catch( System.ComponentModel.Win32Exception error )
+		{
+			statusMessage = error.Message;
+			return false;
+		}
+	}
 
-    private sealed class PackageEntry
-    {
-        [JsonPropertyName( "version" )]
-        public uint[]? Version { get; set; }
-    }
+	private sealed class PackageManifest
+	{
+		[JsonPropertyName( "game" )]
+		public PackageEntry? Game { get; set; }
 
-#if WINDOWS
-    private sealed class WindowHandleWrapper : IWin32Window
-    {
-        public WindowHandleWrapper( IntPtr handle )
-        {
-            Handle = handle;
-        }
+		[JsonPropertyName( "launcher" )]
+		public PackageEntry? Launcher { get; set; }
+	}
 
-        public IntPtr Handle { get; }
-    }
-#endif
+	private sealed class PackageEntry
+	{
+		[JsonPropertyName( "version" )]
+		public uint[]? Version { get; set; }
+	}
 }
