@@ -13,9 +13,9 @@ internal static class Program
 	private const string WindowTitle = "Limitless Potential Launcher";
 	private const string DirectoryBrowserTitle = "Select the Half-Life folder";
 	private const int PathBufferSize = 1024;
-
-	private static readonly string[] WindowsGameExecutables = { "hl.exe" };
-	private static readonly string[] UnixGameExecutables = { "hl", "hl.sh", "hl_linux" };
+	private static readonly string[] GameExecutables = OperatingSystem.IsWindows()
+		? new[] { "hl.exe" }
+		: new[] { "hl", "hl.sh", "hl_linux" };
 
 	private static string? m_HalfLifeDirectory;
 	private static bool m_HalfLifeDirectoryDetected;
@@ -36,6 +36,12 @@ internal static class Program
 
 	private static readonly Vector4 WarningColor = new( 1f, 0.75f, 0.25f, 1f );
 	private static readonly Vector4 ErrorColor = new( 1f, 0.35f, 0.35f, 1f );
+	private static readonly Vector4 InvalidFrameColor = new( 0.42f, 0.12f, 0.12f, 1f );
+	private static readonly Vector4 InvalidFrameHoveredColor = new( 0.50f, 0.15f, 0.15f, 1f );
+	private static readonly Vector4 InvalidFrameActiveColor = new( 0.56f, 0.18f, 0.18f, 1f );
+	private static readonly Vector4 InvalidButtonColor = new( 0.55f, 0.14f, 0.14f, 1f );
+	private static readonly Vector4 InvalidButtonHoveredColor = new( 0.64f, 0.18f, 0.18f, 1f );
+	private static readonly Vector4 InvalidButtonActiveColor = new( 0.72f, 0.22f, 0.22f, 1f );
 
 	[STAThread]
 	private static void Main()
@@ -130,11 +136,25 @@ internal static class Program
 		ImGui.Separator();
 
 		string halfLifeDirectory = m_HalfLifeDirectory ?? string.Empty;
+		bool directoryValid = FindGameExecutable( halfLifeDirectory ) is not null;
 
 		ImGui.SetNextItemWidth( 512 );
+
+		if( !directoryValid )
+		{
+			ImGui.PushStyleColor( ImGuiCol.FrameBg, InvalidFrameColor );
+			ImGui.PushStyleColor( ImGuiCol.FrameBgHovered, InvalidFrameHoveredColor );
+			ImGui.PushStyleColor( ImGuiCol.FrameBgActive, InvalidFrameActiveColor );
+		}
+
 		if( ImGui.InputText( "Game directory", ref halfLifeDirectory, PathBufferSize ) )
 		{
 			m_HalfLifeDirectory = halfLifeDirectory;
+		}
+
+		if( !directoryValid )
+		{
+			ImGui.PopStyleColor( 3 );
 		}
 
 		ImGui.SameLine();
@@ -143,14 +163,28 @@ internal static class Program
 			m_DirectoryBrowserRequested = true;
 		}
 
-		if( !string.IsNullOrWhiteSpace( halfLifeDirectory ) && FindGameExecutable( halfLifeDirectory ) is null )
+		if( !directoryValid )
 		{
-			ImGui.TextColored( WarningColor, $"No {string.Join( " or ", GetGameExecutableNames() )} was found in this directory." );
+			ImGui.TextColored( WarningColor, $"No {string.Join( " or ", GameExecutables )} was found in this directory." );
 		}
 
 		ImGui.Spacing();
 
-		if( ImGui.Button( "Launch Half-Life" ) )
+		if( !directoryValid )
+		{
+			ImGui.PushStyleColor( ImGuiCol.Button, InvalidButtonColor );
+			ImGui.PushStyleColor( ImGuiCol.ButtonHovered, InvalidButtonHoveredColor );
+			ImGui.PushStyleColor( ImGuiCol.ButtonActive, InvalidButtonActiveColor );
+		}
+
+		bool launchClicked = ImGui.Button( "Launch Half-Life" );
+
+		if( !directoryValid )
+		{
+			ImGui.PopStyleColor( 3 );
+		}
+
+		if( launchClicked )
 		{
 			statusIsError = !TryLaunchGame( m_HalfLifeDirectory, out statusMessage );
 		}
@@ -187,11 +221,6 @@ internal static class Program
 		}
 	}
 
-	private static string[] GetGameExecutableNames()
-	{
-		return OperatingSystem.IsWindows() ? WindowsGameExecutables : UnixGameExecutables;
-	}
-
 	private static string? FindGameExecutable( string directory )
 	{
 		if( string.IsNullOrWhiteSpace( directory ) || !Directory.Exists( directory ) )
@@ -199,7 +228,7 @@ internal static class Program
 			return null;
 		}
 
-		foreach( string name in GetGameExecutableNames() )
+		foreach( string name in GameExecutables )
 		{
 			string candidate = Path.Join( directory, name );
 
@@ -383,7 +412,7 @@ internal static class Program
 
 		if( executablePath is null )
 		{
-			statusMessage = $"Could not find {string.Join( " or ", GetGameExecutableNames() )} in the selected directory.";
+			statusMessage = $"Could not find {string.Join( " or ", GameExecutables )} in the selected directory.";
 			return false;
 		}
 
