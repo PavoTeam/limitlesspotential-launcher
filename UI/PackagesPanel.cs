@@ -144,6 +144,10 @@ internal sealed class PackagesPanel
 			{
 				ImGui.TextColored( Theme.WarningColor, $"New release: {status.LatestText}" );
 			}
+			else if( status.LatestRelease is not null )
+			{
+				ImGui.TextColored( Theme.SuccessColor, "Up to date." );
+			}
 		}
 		else if( status.LatestRelease is null )
 		{
@@ -247,7 +251,7 @@ internal sealed class PackagesPanel
 			{
 				ImGui.TextColored( Theme.WarningColor, status.IsLauncher ? "A new launcher release is available." : "An update is available." );
 			}
-			else if( !status.IsLauncher )
+			else
 			{
 				ImGui.TextColored( Theme.SuccessColor, "This package is up to date." );
 			}
@@ -261,12 +265,18 @@ internal sealed class PackagesPanel
 				ImGui.EndChild();
 			}
 
-			bool canInstall = status.IsUpdateAvailable &&
-				!string.Equals( status.Name, "launcher", StringComparison.OrdinalIgnoreCase );
-
-			if( canInstall )
+			if( status.IsLauncher )
 			{
-				if( ImGui.Button( "Install update" ) )
+				if( !string.IsNullOrWhiteSpace( release.HtmlUrl ) && ImGui.Button( "Open release" ) )
+				{
+					UrlLauncher.Open( m_App, release.HtmlUrl );
+				}
+			}
+			else
+			{
+				string installLabel = status.IsUpdateAvailable ? "Install update" : status.IsInstalled ? "Reinstall" : "Install";
+
+				if( ImGui.Button( installLabel ) )
 				{
 					catalog.Install( status );
 					ImGui.CloseCurrentPopup();
@@ -277,12 +287,12 @@ internal sealed class PackagesPanel
 				if( !string.IsNullOrWhiteSpace( release.HtmlUrl ) )
 				{
 					ImGui.SameLine();
-				}
-			}
 
-			if( !string.IsNullOrWhiteSpace( release.HtmlUrl ) && ImGui.Button( "Open release" ) )
-			{
-				UrlLauncher.Open( m_App, release.HtmlUrl );
+					if( ImGui.Button( "Open release" ) )
+					{
+						UrlLauncher.Open( m_App, release.HtmlUrl );
+					}
+				}
 			}
 
 			if( status.IsUpdateAvailable && status.IsLauncher )
