@@ -506,8 +506,7 @@ internal sealed class PackageCatalog
 		}
 	}
 
-	private async Task<(JObject Root, string Source)> ReadSourceManifestAsync(
-		CancellationToken cancellationToken )
+	private async Task<(JObject Root, string Source)> ReadSourceManifestAsync( CancellationToken cancellationToken )
 	{
 		string? localPath = LocalPackageManifest.Find();
 		string json;
@@ -524,7 +523,8 @@ internal sealed class PackageCatalog
 				GitHubRepositoryOptions.Owner,
 				GitHubRepositoryOptions.Name,
 				PackageManifestPath,
-				cancellationToken );
+				cancellationToken
+			);
 
 			source = $"{GitHubRepositoryOptions.FullName}/{PackageManifestPath}";
 		}
