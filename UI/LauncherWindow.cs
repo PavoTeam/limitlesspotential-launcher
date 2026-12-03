@@ -46,6 +46,7 @@ internal sealed class LauncherWindow
 	private readonly DirectoryBrowser m_DirectoryBrowser;
 	private readonly GitHubLoginPanel m_GitHubLoginPanel;
 	private readonly GitHubReleasesPanel m_GitHubReleasesPanel;
+	private readonly PackagesPanel m_PackagesPanel;
 
 	public LauncherWindow( LauncherApp app )
 	{
@@ -54,12 +55,11 @@ internal sealed class LauncherWindow
 		m_DirectoryBrowser = new DirectoryBrowser( app );
 		m_GitHubLoginPanel = new GitHubLoginPanel( app );
 		m_GitHubReleasesPanel = new GitHubReleasesPanel( app );
+		m_PackagesPanel = new PackagesPanel( app );
 	}
 
 	public void Draw()
 	{
-		m_App.DetectHalfLifeDirectory();
-
 		ImGui.SetNextWindowPos( Vector2.Zero, ImGuiCond.Always );
 		ImGui.SetNextWindowSize( ImGui.GetIO().DisplaySize, ImGuiCond.Always );
 		ImGui.Begin( "Launcher", WindowFlags );
@@ -67,6 +67,12 @@ internal sealed class LauncherWindow
 		float consoleHeight = Math.Clamp( ImGui.GetContentRegionAvail().Y * 0.32f, 120f, 280f );
 
 		ImGui.BeginChild( "##launcherContent", new Vector2( 0, -consoleHeight - ImGui.GetStyle().ItemSpacing.Y ) );
+
+		float availableWidth = ImGui.GetContentRegionAvail().X;
+		float packagesWidth = Math.Clamp( availableWidth * 0.30f, 180f, 360f );
+		float mainWidth = Math.Max( availableWidth - packagesWidth - ImGui.GetStyle().ItemSpacing.X, 160f );
+
+		ImGui.BeginChild( "##launcherMain", new Vector2( mainWidth, 0 ) );
 
 		ImGui.TextUnformatted( $"Game version: <Unimplemented>" );
 		ImGui.TextUnformatted( $"Launcher version: {g_ProjectInfo.Version}" );
@@ -102,8 +108,10 @@ internal sealed class LauncherWindow
 
 		if( ImGui.IsItemDeactivatedAfterEdit() )
 		{
+			m_App.Packages.SetGameDirectory( halfLifeDirectory );
 			m_App.Log.Add( $"Game directory: {halfLifeDirectory}",
-				GameLocator.FindExecutable( halfLifeDirectory ) is not null ? LogLevel.Info : LogLevel.Warning );
+				GameLocator.FindExecutable( halfLifeDirectory ) is not null ? LogLevel.Info : LogLevel.Warning
+			);
 		}
 
 		ImGui.SameLine();
@@ -151,6 +159,14 @@ internal sealed class LauncherWindow
 			ImGui.Spacing();
 			ImGui.TextColored( m_App.StatusIsError ? Theme.ErrorColor : Theme.SuccessColor, m_App.StatusIsError ? $"Error: {m_App.StatusMessage}" : m_App.StatusMessage );
 		}
+
+		ImGui.EndChild();
+
+		ImGui.SameLine();
+
+		ImGui.BeginChild( "##launcherPackages", new Vector2( 0, 0 ), true );
+		m_PackagesPanel.Draw();
+		ImGui.EndChild();
 
 		ImGui.EndChild();
 

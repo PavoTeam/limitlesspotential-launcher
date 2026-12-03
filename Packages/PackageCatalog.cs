@@ -1,0 +1,985 @@
+/**
+MIT License
+
+Copyright (c) 2026 Mikk155
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+**/
+
+using System.Collections.Concurrent;
+using System.Formats.Tar;
+using System.IO.Compression;
+using System.Net;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Launcher.Auth;
+using Launcher.Diagnostics;
+using Launcher.Models;
+
+namespace Launcher.Packages;
+
+internal sealed class PackageCatalog
+{
+	private const string PackageManifestPath = "src/package.json";
+	private const string InstalledManifestPath = "lp/manifest.json";
+	private const string LauncherPackageName = "launcher";
+
+	private static readonly JsonSerializerOptions JsonOptions = new JsonSerializerOptions
+	{
+		PropertyNameCaseInsensitive = true
+	};
+
+	private static readonly JsonSerializerOptions WriteOptions = new JsonSerializerOptions
+	{
+		WriteIndented = true,
+		DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
+	};
+
+	private readonly GitHubAuth m_Auth;
+	private readonly GitHubReleaseCatalog m_Releases;
+	private readonly ConcurrentQueue<(string Message, LogLevel Level)> m_Messages = new();
+	private readonly object m_Lock = new();
+
+	private CancellationTokenSource? m_Cancellation;
+	private CancellationTokenSource? m_InstallCancellation;
+	private List<PackageDefinition> m_Definitions = new();
+	private Dictionary<string, int[]> m_Installed = new( StringComparer.OrdinalIgnoreCase );
+	private string? m_GameDirectory;
+	private bool m_ManifestExists;
+	private bool m_Loading;
+	private bool m_Loaded;
+	private bool m_Installing;
+	private string? m_InstallingPackage;
+	private string? m_InstallMessage;
+	private bool m_InstallFailed;
+	private string? m_Error;
+
+	public PackageCatalog( GitHubAuth auth, GitHubReleaseCatalog releases )
+	{
+		m_Auth = auth;
+		m_Releases = releases;
+	}
+
+	public bool IsLoading
+	{
+		get
+		{
+			lock( m_Lock )
+			{
+				return m_Loading;
+			}
+		}
+	}
+
+	public bool Loaded
+	{
+		get
+		{
+			lock( m_Lock )
+			{
+				return m_Loaded;
+			}
+		}
+	}
+
+	public string? Error
+	{
+		get
+		{
+			lock( m_Lock )
+			{
+				return m_Error;
+			}
+		}
+	}
+
+	public bool HasManifest
+	{
+		get
+		{
+			lock( m_Lock )
+			{
+				return m_ManifestExists;
+			}
+		}
+	}
+
+	public bool IsInstalling
+	{
+		get
+		{
+			lock( m_Lock )
+			{
+				return m_Installing;
+			}
+		}
+	}
+
+	public string? InstallingPackage
+	{
+		get
+		{
+			lock( m_Lock )
+			{
+				return m_InstallingPackage;
+			}
+		}
+	}
+
+	public string? InstallMessage
+	{
+		get
+		{
+			lock( m_Lock )
+			{
+				return m_InstallMessage;
+			}
+		}
+	}
+
+	public bool InstallFailed
+	{
+		get
+		{
+			lock( m_Lock )
+			{
+				return m_InstallFailed;
+			}
+		}
+	}
+
+	public void DrainMessages( LauncherLog log )
+	{
+		while( m_Messages.TryDequeue( out (string Message, LogLevel Level) message ) )
+		{
+			log.Add( message.Message, message.Level );
+		}
+	}
+
+	public void SetGameDirectory( string? directory )
+	{
+		bool changed;
+		CancellationTokenSource? previousCancellation;
+
+		lock( m_Lock )
+		{
+			changed = !string.Equals( m_GameDirectory, directory, StringComparison.OrdinalIgnoreCase );
+
+			if( !changed )
+			{
+				return;
+			}
+
+			m_GameDirectory = directory;
+			previousCancellation = m_Cancellation;
+			m_Cancellation = null;
+			m_Definitions = new List<PackageDefinition>();
+			m_Installed = new Dictionary<string, int[]>( StringComparer.OrdinalIgnoreCase );
+			m_ManifestExists = false;
+			m_Loading = false;
+			m_Loaded = false;
+			m_Error = null;
+		}
+
+		previousCancellation?.Cancel();
+		EnsureLoaded();
+	}
+
+	public void EnsureLoaded()
+	{
+		if( !m_Auth.IsSignedIn )
+		{
+			return;
+		}
+
+		CancellationTokenSource cancellation;
+
+		lock( m_Lock )
+		{
+			if( m_Loaded || m_Loading || m_Error is not null )
+			{
+				return;
+			}
+
+			cancellation = new CancellationTokenSource();
+			m_Cancellation = cancellation;
+			m_Loading = true;
+			m_Error = null;
+		}
+
+		_ = Task.Run( () => LoadAsync( cancellation ) );
+	}
+
+	public void Refresh()
+	{
+		CancellationTokenSource? previousCancellation;
+		CancellationTokenSource? cancellation = null;
+
+		lock( m_Lock )
+		{
+			previousCancellation = m_Cancellation;
+			m_Cancellation = null;
+			m_Loading = false;
+			m_Loaded = false;
+			m_Error = null;
+
+			if( m_Auth.IsSignedIn )
+			{
+				cancellation = new CancellationTokenSource();
+				m_Cancellation = cancellation;
+				m_Loading = true;
+			}
+		}
+
+		previousCancellation?.Cancel();
+
+		if( cancellation is not null )
+		{
+			_ = Task.Run( () => LoadAsync( cancellation ) );
+		}
+	}
+
+	public void Clear()
+	{
+		CancellationTokenSource? loadCancellation;
+		CancellationTokenSource? installCancellation;
+
+		lock( m_Lock )
+		{
+			loadCancellation = m_Cancellation;
+			installCancellation = m_InstallCancellation;
+			m_Cancellation = null;
+			m_InstallCancellation = null;
+			m_Definitions = new List<PackageDefinition>();
+			m_Installed = new Dictionary<string, int[]>( StringComparer.OrdinalIgnoreCase );
+			m_ManifestExists = false;
+			m_Loading = false;
+			m_Loaded = false;
+			m_Installing = false;
+			m_InstallingPackage = null;
+			m_InstallMessage = null;
+			m_InstallFailed = false;
+			m_Error = null;
+		}
+
+		loadCancellation?.Cancel();
+		installCancellation?.Cancel();
+	}
+
+	public IReadOnlyList<PackageStatus> GetStatuses()
+	{
+		List<PackageDefinition> definitions;
+		Dictionary<string, int[]> installed;
+
+		lock( m_Lock )
+		{
+			definitions = m_Definitions;
+			installed = m_Installed;
+		}
+
+		IReadOnlyList<GitHubRelease> releases = m_Releases.Releases;
+		List<PackageStatus> statuses = new List<PackageStatus>( definitions.Count );
+
+		foreach( PackageDefinition definition in definitions )
+		{
+			installed.TryGetValue( definition.Name, out int[]? installedVersion );
+			PackageRelease? latest = FindLatestRelease( definition.Name, releases );
+
+			statuses.Add( new PackageStatus(
+				definition.Name,
+				definition.Description,
+				installedVersion,
+				latest?.Version,
+				latest?.Release ) );
+		}
+
+		return statuses;
+	}
+
+	public void Install( PackageStatus status )
+	{
+		if( !m_Auth.IsSignedIn || status.LatestRelease is null || status.LatestVersion is null )
+		{
+			return;
+		}
+
+		if( string.Equals( status.Name, LauncherPackageName, StringComparison.OrdinalIgnoreCase ) )
+		{
+			SetInstallResult(
+				false,
+				"The launcher cannot replace itself while it is running. Open the release page to download the new launcher." );
+
+			return;
+		}
+
+		CancellationTokenSource cancellation;
+		string gameDirectory;
+
+		lock( m_Lock )
+		{
+			if( m_Installing )
+			{
+				return;
+			}
+
+			if( string.IsNullOrWhiteSpace( m_GameDirectory ) )
+			{
+				m_InstallMessage = "Select the Half-Life folder before installing a package.";
+				m_InstallFailed = true;
+				return;
+			}
+
+			gameDirectory = m_GameDirectory;
+			cancellation = new CancellationTokenSource();
+			m_InstallCancellation = cancellation;
+			m_Installing = true;
+			m_InstallingPackage = status.Name;
+			m_InstallMessage = null;
+			m_InstallFailed = false;
+		}
+
+		_ = Task.Run( () => InstallAsync( status, gameDirectory, cancellation ) );
+	}
+
+	private async Task LoadAsync( CancellationTokenSource cancellation )
+	{
+		try
+		{
+			string? gameDirectory;
+
+			lock( m_Lock )
+			{
+				gameDirectory = m_GameDirectory;
+			}
+
+			Dictionary<string, PackageEntry>? installedEntries = TryReadInstalledManifest( gameDirectory );
+			bool hasManifest = installedEntries is { Count: > 0 };
+
+			Dictionary<string, PackageEntry> entries;
+			string source;
+
+			if( hasManifest )
+			{
+				entries = installedEntries!;
+				source = InstalledManifestPath;
+			}
+			else
+			{
+				(entries, source) = await ReadSourceManifestAsync( cancellation.Token );
+			}
+
+			List<PackageDefinition> definitions = new List<PackageDefinition>( entries.Count );
+			Dictionary<string, int[]> installed = new Dictionary<string, int[]>( StringComparer.OrdinalIgnoreCase );
+
+			foreach( (string name, PackageEntry entry) in entries )
+			{
+				if( entry.Version is not { Length: 3 } version || version.Any( part => part < 0 ) )
+				{
+					throw new JsonException( $"{name}.version must be a [major, minor, patch] array of non-negative numbers." );
+				}
+
+				definitions.Add( new PackageDefinition( name, entry.Description, version ) );
+
+				if( hasManifest )
+				{
+					installed[name] = version;
+				}
+			}
+
+			if( definitions.Count == 0 )
+			{
+				throw new JsonException( "The package manifest does not define any package objects." );
+			}
+
+			lock( m_Lock )
+			{
+				if( !ReferenceEquals( m_Cancellation, cancellation ) )
+				{
+					return;
+				}
+
+				m_Definitions = definitions;
+				m_Installed = installed;
+				m_ManifestExists = hasManifest;
+				m_Loading = false;
+				m_Loaded = true;
+				m_Error = null;
+			}
+
+			Enqueue( $"Loaded {definitions.Count} package definition(s) from {source}.", LogLevel.Success );
+		}
+		catch( OperationCanceledException ) when( cancellation.IsCancellationRequested )
+		{
+			lock( m_Lock )
+			{
+				if( ReferenceEquals( m_Cancellation, cancellation ) )
+				{
+					m_Loading = false;
+				}
+			}
+		}
+		catch( OperationCanceledException )
+		{
+			SetError( cancellation, "The package list request timed out. Try again." );
+		}
+		catch( GitHubApiException error )
+		{
+			SetError( cancellation, DescribeError( error ) );
+		}
+		catch( Exception error ) when(
+			error is HttpRequestException or JsonException or IOException or UnauthorizedAccessException )
+		{
+			SetError( cancellation, error.Message );
+		}
+		finally
+		{
+			lock( m_Lock )
+			{
+				if( ReferenceEquals( m_Cancellation, cancellation ) )
+				{
+					m_Cancellation = null;
+				}
+			}
+
+			cancellation.Dispose();
+		}
+	}
+
+	private async Task<(Dictionary<string, PackageEntry> Entries, string Source)> ReadSourceManifestAsync(
+		CancellationToken cancellationToken )
+	{
+		string? localPath = LocalPackageManifest.Find();
+		string json;
+		string source;
+
+		if( localPath is not null )
+		{
+			json = await File.ReadAllTextAsync( localPath, cancellationToken );
+			source = localPath;
+		}
+		else
+		{
+			json = await m_Auth.Api.GetFileTextAsync(
+				GitHubRepositoryOptions.Owner,
+				GitHubRepositoryOptions.Name,
+				PackageManifestPath,
+				cancellationToken );
+
+			source = $"{GitHubRepositoryOptions.FullName}/{PackageManifestPath}";
+		}
+
+		Dictionary<string, PackageEntry>? entries =
+			JsonSerializer.Deserialize<Dictionary<string, PackageEntry>>( json, JsonOptions );
+
+		if( entries is null || entries.Count == 0 )
+		{
+			throw new JsonException( $"{PackageManifestPath} does not define any package objects." );
+		}
+
+		return (entries, source);
+	}
+
+	private Dictionary<string, PackageEntry>? TryReadInstalledManifest( string? gameDirectory )
+	{
+		if( string.IsNullOrWhiteSpace( gameDirectory ) )
+		{
+			return null;
+		}
+
+		string path = Path.Join( gameDirectory, "lp", "manifest.json" );
+
+		try
+		{
+			if( !File.Exists( path ) )
+			{
+				return null;
+			}
+
+			string json = File.ReadAllText( path );
+			Dictionary<string, PackageEntry>? entries =
+				JsonSerializer.Deserialize<Dictionary<string, PackageEntry>>( json, JsonOptions );
+
+			return entries is { Count: > 0 } ? entries : null;
+		}
+		catch( Exception error ) when(
+			error is IOException or UnauthorizedAccessException or JsonException or NotSupportedException )
+		{
+			Enqueue( $"Could not read {path}: {error.Message}", LogLevel.Warning );
+			return null;
+		}
+	}
+
+	private async Task InstallAsync(
+		PackageStatus status,
+		string gameDirectory,
+		CancellationTokenSource cancellation )
+	{
+		string? tempDirectory = null;
+
+		try
+		{
+			GitHubRelease release = status.LatestRelease!;
+			int[] version = status.LatestVersion!;
+			GitHubReleaseAsset? asset = SelectAsset( status.Name, PackageVersion.Format( version ), release );
+
+			if( asset?.Url is null )
+			{
+				throw new InvalidOperationException(
+					$"Release {release.TagName ?? release.Name} has no installer for this platform." );
+			}
+
+			tempDirectory = Path.Join(
+				Path.GetTempPath(),
+				"LimitlessPotentialLauncher",
+				Guid.NewGuid().ToString( "N" ) );
+
+			Directory.CreateDirectory( tempDirectory );
+
+			string archiveName = asset.Name ?? string.Empty;
+			bool isZip = archiveName.EndsWith( ".zip", StringComparison.OrdinalIgnoreCase );
+			bool isTarGz =
+				archiveName.EndsWith( ".tar.gz", StringComparison.OrdinalIgnoreCase ) ||
+				archiveName.EndsWith( ".tgz", StringComparison.OrdinalIgnoreCase );
+
+			if( !isZip && !isTarGz )
+			{
+				throw new InvalidOperationException(
+					$"The release asset {archiveName} is not a supported archive." );
+			}
+
+			string archivePath = Path.Join( tempDirectory, isZip ? "package.zip" : "package.tar.gz" );
+
+			await using( FileStream destination = File.Create( archivePath ) )
+			{
+				await m_Auth.Api.DownloadAsync( asset.Url, destination, cancellation.Token );
+			}
+
+			string extractDirectory = Path.Join( tempDirectory, "extracted" );
+			Directory.CreateDirectory( extractDirectory );
+
+			if( isZip )
+			{
+				ZipFile.ExtractToDirectory( archivePath, extractDirectory, true );
+			}
+			else
+			{
+				await using FileStream archive = File.OpenRead( archivePath );
+				await using GZipStream gzip = new GZipStream( archive, CompressionMode.Decompress );
+				TarFile.ExtractToDirectory( gzip, extractDirectory, true );
+			}
+
+			string? modSource = FindModDirectory( extractDirectory );
+
+			if( modSource is null )
+			{
+				throw new InvalidOperationException( "The release asset does not contain an lp folder." );
+			}
+
+			string modDestination = Path.Join( gameDirectory, "lp" );
+			CopyDirectory( modSource, modDestination );
+			RecordInstallation( status.Name, version, status.Description );
+
+			SetInstallResult(
+				true,
+				$"Installed {status.Name} {PackageVersion.Format( version )} in {modDestination}." );
+		}
+		catch( OperationCanceledException ) when( cancellation.IsCancellationRequested )
+		{
+			SetInstallResult( false, "Package installation was cancelled." );
+		}
+		catch( Exception error ) when( error is not OperationCanceledException )
+		{
+			SetInstallResult( false, $"Could not install {status.Name}: {error.Message}" );
+		}
+		finally
+		{
+			if( tempDirectory is not null )
+			{
+				try
+				{
+					if( Directory.Exists( tempDirectory ) )
+					{
+						Directory.Delete( tempDirectory, true );
+					}
+				}
+				catch( Exception error ) when( error is IOException or UnauthorizedAccessException )
+				{
+					Enqueue( $"Could not remove the temporary folder {tempDirectory}: {error.Message}", LogLevel.Warning );
+				}
+			}
+
+			lock( m_Lock )
+			{
+				if( ReferenceEquals( m_InstallCancellation, cancellation ) )
+				{
+					m_InstallCancellation = null;
+				}
+			}
+
+			cancellation.Dispose();
+		}
+	}
+
+	private void RecordInstallation( string packageName, int[] version, string? description )
+	{
+		List<PackageDefinition> definitions;
+		Dictionary<string, int[]> installed;
+		string? gameDirectory;
+
+		lock( m_Lock )
+		{
+			definitions = new List<PackageDefinition>( m_Definitions );
+			installed = new Dictionary<string, int[]>( m_Installed, StringComparer.OrdinalIgnoreCase )
+			{
+				[packageName] = version
+			};
+
+			m_Installed = installed;
+			m_ManifestExists = true;
+			gameDirectory = m_GameDirectory;
+		}
+
+		if( string.IsNullOrWhiteSpace( gameDirectory ) )
+		{
+			return;
+		}
+
+		try
+		{
+			WriteInstalledManifest( gameDirectory, definitions, installed, packageName, description );
+		}
+		catch( Exception error ) when(
+			error is IOException or UnauthorizedAccessException or NotSupportedException or JsonException )
+		{
+			Enqueue( $"Installed the package files, but could not update {InstalledManifestPath}: {error.Message}",
+				LogLevel.Warning );
+		}
+	}
+
+	private static void WriteInstalledManifest(
+		string gameDirectory,
+		IReadOnlyList<PackageDefinition> definitions,
+		IReadOnlyDictionary<string, int[]> installed,
+		string updatedPackage,
+		string? updatedDescription )
+	{
+		string modDirectory = Path.Join( gameDirectory, "lp" );
+		Directory.CreateDirectory( modDirectory );
+
+		Dictionary<string, PackageEntry> entries = new Dictionary<string, PackageEntry>( StringComparer.OrdinalIgnoreCase );
+
+		foreach( PackageDefinition definition in definitions )
+		{
+			int[]? version = installed.TryGetValue( definition.Name, out int[]? installedVersion )
+				? installedVersion
+				: null;
+
+			if( version is null &&
+				string.Equals( definition.Name, LauncherPackageName, StringComparison.OrdinalIgnoreCase ) )
+			{
+				version = CurrentLauncherVersion();
+			}
+
+			if( version is null )
+			{
+				continue;
+			}
+
+			entries[definition.Name] = new PackageEntry
+			{
+				Description = string.Equals( definition.Name, updatedPackage, StringComparison.OrdinalIgnoreCase )
+					? updatedDescription ?? definition.Description
+					: definition.Description,
+				Version = version
+			};
+		}
+
+		foreach( (string name, int[] version) in installed )
+		{
+			if( entries.ContainsKey( name ) )
+			{
+				continue;
+			}
+
+			entries[name] = new PackageEntry
+			{
+				Description = string.Equals( name, updatedPackage, StringComparison.OrdinalIgnoreCase )
+					? updatedDescription
+					: null,
+				Version = version
+			};
+		}
+
+		string json = JsonSerializer.Serialize( entries, WriteOptions );
+		File.WriteAllText( Path.Join( modDirectory, "manifest.json" ), json );
+	}
+
+	private static int[] CurrentLauncherVersion()
+	{
+		return new[]
+		{
+			( int )g_ProjectInfo.Version.Major,
+			( int )g_ProjectInfo.Version.Minor,
+			( int )g_ProjectInfo.Version.Patch
+		};
+	}
+
+	private static GitHubReleaseAsset? SelectAsset(
+		string packageName,
+		string version,
+		GitHubRelease release )
+	{
+		string extension = OperatingSystem.IsWindows() ? ".zip" : ".tar.gz";
+		string platform = OperatingSystem.IsWindows() ? "win" : "linux";
+		GitHubReleaseAsset? platformFallback = null;
+		GitHubReleaseAsset? versionFallback = null;
+
+		foreach( GitHubReleaseAsset asset in release.Assets )
+		{
+			if( string.IsNullOrWhiteSpace( asset.Name ) || string.IsNullOrWhiteSpace( asset.Url ) )
+			{
+				continue;
+			}
+
+			string name = asset.Name.ToLowerInvariant();
+
+			if( !name.EndsWith( extension, StringComparison.Ordinal ) )
+			{
+				continue;
+			}
+
+			bool platformMatches = name.Contains( platform, StringComparison.Ordinal );
+			bool versionMatches = name.Contains( version, StringComparison.Ordinal );
+			bool packageMatches = name.StartsWith( $"{packageName.ToLowerInvariant()}-", StringComparison.Ordinal ) ||
+				( string.Equals( packageName, "launcher", StringComparison.OrdinalIgnoreCase ) &&
+					name.StartsWith( "lplauncher-", StringComparison.Ordinal ) );
+
+			if( platformMatches && versionMatches && packageMatches )
+			{
+				return asset;
+			}
+
+			if( platformMatches && versionMatches )
+			{
+				versionFallback ??= asset;
+			}
+
+			if( platformMatches )
+			{
+				platformFallback ??= asset;
+			}
+		}
+
+		return versionFallback ?? platformFallback;
+	}
+
+	private static string? FindModDirectory( string root )
+	{
+		foreach( string directory in Directory.EnumerateDirectories( root, "*", SearchOption.AllDirectories ) )
+		{
+			if( !string.Equals( Path.GetFileName( directory ), "lp", StringComparison.OrdinalIgnoreCase ) )
+			{
+				continue;
+			}
+
+			if( File.Exists( Path.Join( directory, "liblist.gam" ) ) ||
+				Directory.Exists( Path.Join( directory, "cl_dlls" ) ) ||
+				Directory.Exists( Path.Join( directory, "dlls" ) ) )
+			{
+				return directory;
+			}
+		}
+
+		return null;
+	}
+
+	private static void CopyDirectory( string source, string destination )
+	{
+		Directory.CreateDirectory( destination );
+
+		foreach( string file in Directory.EnumerateFiles( source, "*", SearchOption.AllDirectories ) )
+		{
+			string relative = Path.GetRelativePath( source, file );
+			string target = Path.Join( destination, relative );
+			string? targetDirectory = Path.GetDirectoryName( target );
+
+			if( targetDirectory is not null )
+			{
+				Directory.CreateDirectory( targetDirectory );
+			}
+
+			File.Copy( file, target, true );
+		}
+	}
+
+	private void SetInstallResult( bool success, string message )
+	{
+		lock( m_Lock )
+		{
+			m_Installing = false;
+			m_InstallingPackage = null;
+			m_InstallFailed = !success;
+			m_InstallMessage = message;
+		}
+
+		Enqueue( message, success ? LogLevel.Success : LogLevel.Error );
+	}
+
+	private void SetError( CancellationTokenSource cancellation, string message )
+	{
+		bool applied;
+
+		lock( m_Lock )
+		{
+			applied = ReferenceEquals( m_Cancellation, cancellation );
+
+			if( applied )
+			{
+				m_Loading = false;
+				m_Error = message;
+			}
+		}
+
+		if( applied )
+		{
+			Enqueue( message, LogLevel.Error );
+		}
+	}
+
+	private static string DescribeError( GitHubApiException error )
+	{
+		return error.StatusCode switch
+		{
+			HttpStatusCode.Unauthorized =>
+				"The GitHub session expired. Log in again.",
+			HttpStatusCode.Forbidden =>
+				$"GitHub denied access to {GitHubRepositoryOptions.FullName}. Check the organization's OAuth App access restrictions.",
+			HttpStatusCode.NotFound =>
+				$"Could not read {PackageManifestPath} from {GitHubRepositoryOptions.FullName}.",
+			_ => error.Message
+		};
+	}
+
+	private static PackageRelease? FindLatestRelease( string packageName, IReadOnlyList<GitHubRelease> releases )
+	{
+		string prefix = $"{packageName}-";
+		PackageRelease? latest = null;
+
+		foreach( GitHubRelease release in releases )
+		{
+			if( release.Draft || release.Prerelease || string.IsNullOrWhiteSpace( release.TagName ) )
+			{
+				continue;
+			}
+
+			if( !release.TagName.StartsWith( prefix, StringComparison.OrdinalIgnoreCase ) )
+			{
+				continue;
+			}
+
+			if( !PackageVersion.TryParse( release.TagName[prefix.Length..], out int[] version ) )
+			{
+				continue;
+			}
+
+			if( latest is null || PackageVersion.Compare( version, latest.Version ) > 0 )
+			{
+				latest = new PackageRelease( version, release );
+			}
+		}
+
+		return latest;
+	}
+
+	private void Enqueue( string message, LogLevel level )
+	{
+		m_Messages.Enqueue( (message, level) );
+	}
+
+	private sealed class PackageDefinition
+	{
+		public PackageDefinition( string name, string? description, int[] version )
+		{
+			Name = name;
+			Description = description;
+			Version = version;
+		}
+
+		public string Name { get; }
+
+		public string? Description { get; }
+
+		public int[] Version { get; }
+	}
+
+	private sealed class PackageRelease
+	{
+		public PackageRelease( int[] version, GitHubRelease release )
+		{
+			Version = version;
+			Release = release;
+		}
+
+		public int[] Version { get; }
+
+		public GitHubRelease Release { get; }
+	}
+
+	private static class LocalPackageManifest
+	{
+		private const int MaxDepth = 10;
+
+		public static string? Find()
+		{
+			string[] seeds =
+			{
+				AppContext.BaseDirectory,
+				Directory.GetCurrentDirectory()
+			};
+
+			foreach( string seed in seeds )
+			{
+				string? directory = seed;
+
+				for( int depth = 0; depth < MaxDepth && !string.IsNullOrEmpty( directory ); depth++ )
+				{
+					string direct = Path.Join( directory, "package.json" );
+
+					if( File.Exists( direct ) )
+					{
+						return direct;
+					}
+
+					string source = Path.Join( directory, "src", "package.json" );
+
+					if( File.Exists( source ) )
+					{
+						return source;
+					}
+
+					directory = Path.GetDirectoryName( directory.TrimEnd(
+						Path.DirectorySeparatorChar,
+						Path.AltDirectorySeparatorChar ) );
+				}
+			}
+
+			return null;
+		}
+	}
+}

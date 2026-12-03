@@ -1,0 +1,108 @@
+/**
+MIT License
+
+Copyright (c) 2026 Mikk155
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+**/
+
+using Launcher.Models;
+
+namespace Launcher.Packages;
+
+internal sealed class PackageStatus
+{
+	public PackageStatus( string name, string? description, int[]? installedVersion, int[]? latestVersion, GitHubRelease? latestRelease )
+	{
+		Name = name;
+		Description = description;
+		InstalledVersion = installedVersion;
+		LatestVersion = latestVersion;
+		LatestRelease = latestRelease;
+	}
+
+	public string Name { get; }
+
+	public string? Description { get; }
+
+	public int[]? InstalledVersion { get; }
+
+	public int[]? LatestVersion { get; }
+
+	public GitHubRelease? LatestRelease { get; }
+
+	public bool IsInstalled => InstalledVersion is not null;
+
+	public bool IsUpdateAvailable => LatestVersion is not null && ( InstalledVersion is null || PackageVersion.Compare( LatestVersion, InstalledVersion ) > 0 );
+
+	public string InstalledText => InstalledVersion is not null ? PackageVersion.Format( InstalledVersion ) : "not installed";
+
+	public string LatestText => LatestVersion is not null ? PackageVersion.Format( LatestVersion ) : "unknown";
+}
+
+internal static class PackageVersion
+{
+	public static string Format( int[] version )
+	{
+		return string.Join( '.', version );
+	}
+
+	public static int Compare( int[] left, int[] right )
+	{
+		int length = Math.Max( left.Length, right.Length );
+
+		for( int index = 0; index < length; index++ )
+		{
+			int leftPart = index < left.Length ? left[index] : 0;
+			int rightPart = index < right.Length ? right[index] : 0;
+
+			if( leftPart != rightPart )
+			{
+				return leftPart.CompareTo( rightPart );
+			}
+		}
+
+		return 0;
+	}
+
+	public static bool TryParse( string text, out int[] version )
+	{
+		version = Array.Empty<int>();
+
+		string[] parts = text.Split( '.' );
+
+		if( parts.Length != 3 )
+		{
+			return false;
+		}
+
+		int[] parsed = new int[3];
+
+		for( int index = 0; index < parts.Length; index++ )
+		{
+			if( !int.TryParse( parts[index], out parsed[index] ) || parsed[index] < 0 )
+			{
+				return false;
+			}
+		}
+
+		version = parsed;
+		return true;
+	}
+}

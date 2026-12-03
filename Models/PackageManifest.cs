@@ -26,17 +26,14 @@ using System.Text.Json.Serialization;
 
 namespace Launcher.Models;
 
-internal sealed class PackageManifest
-{
-	[JsonPropertyName( "game" )]
-	public PackageEntry? Game { get; set; }
-
-	[JsonPropertyName( "launcher" )]
-	public PackageEntry? Launcher { get; set; }
-}
-
+/// <summary>
+/// One package object from <c>src/package.json</c> or <c>lp/manifest.json</c>.
+/// </summary>
 internal sealed class PackageEntry
 {
+	[JsonPropertyName( "description" )]
+	public string? Description { get; set; }
+
 	[JsonPropertyName( "version" )]
-	public uint[]? Version { get; set; }
+	public int[]? Version { get; set; }
 }

@@ -97,6 +97,28 @@ internal sealed class GitHubApiClient : IDisposable
 		);
 	}
 
+	public async Task<string> GetFileTextAsync( string owner, string name, string path, CancellationToken cancellationToken )
+	{
+		string encodedPath = string.Join( "/", path.Split( '/', StringSplitOptions.RemoveEmptyEntries ).Select( Uri.EscapeDataString ) );
+
+		using HttpRequestMessage request = CreateRequest(
+			HttpMethod.Get,
+			$"repos/{Uri.EscapeDataString( owner )}/{Uri.EscapeDataString( name )}/contents/{encodedPath}"
+		);
+
+		request.Headers.Accept.Clear();
+		request.Headers.Accept.ParseAdd( "application/vnd.github.raw" );
+
+		using HttpResponseMessage response = await m_Http.SendAsync(
+			request,
+			HttpCompletionOption.ResponseHeadersRead,
+			cancellationToken
+		);
+
+		await EnsureSuccessAsync( response, cancellationToken );
+		return await response.Content.ReadAsStringAsync( cancellationToken );
+	}
+
 	public async Task<T> GetAsync<T>( string path, CancellationToken cancellationToken )
 	{
 		using HttpRequestMessage request = CreateRequest( HttpMethod.Get, path );
@@ -174,10 +196,10 @@ internal sealed class GitHubApiClient : IDisposable
 			return false;
 		}
 
-		return (uri.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase) ||
-			uri.Host.Equals("api.github.com", StringComparison.OrdinalIgnoreCase) ||
-			uri.Host.Equals("objects.githubusercontent.com", StringComparison.OrdinalIgnoreCase) ||
-			uri.Host.EndsWith(".githubusercontent.com", StringComparison.OrdinalIgnoreCase);
+		return ( uri.Host.Equals( "github.com", StringComparison.OrdinalIgnoreCase ) ||
+			uri.Host.Equals( "api.github.com", StringComparison.OrdinalIgnoreCase ) ||
+			uri.Host.Equals( "objects.githubusercontent.com", StringComparison.OrdinalIgnoreCase ) ||
+			uri.Host.EndsWith( ".githubusercontent.com", StringComparison.OrdinalIgnoreCase )
 		);
 	}
 

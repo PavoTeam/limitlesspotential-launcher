@@ -81,6 +81,7 @@ internal sealed class GitHubLoginPanel
 		{
 			auth.SignOut();
 			m_App.GitHubReleases.Clear();
+			m_App.Packages.Clear();
 		}
 
 		ImGui.TextDisabled( "Authenticated GitHub API requests (including private repositories) are available." );

@@ -25,6 +25,7 @@ SOFTWARE.
 using Launcher.Auth;
 using Launcher.Diagnostics;
 using Launcher.Game;
+using Launcher.Packages;
 using Launcher.UI;
 
 namespace Launcher;
@@ -40,6 +41,7 @@ internal sealed class LauncherApp
 		Log = new LauncherLog();
 		GitHub = new GitHubAuth( new GitHubTokenStore() );
 		GitHubReleases = new GitHubReleaseCatalog( GitHub );
+		Packages = new PackageCatalog( GitHub, GitHubReleases );
 		m_Window = new LauncherWindow( this );
 
 		GitHub.RestoreSession();
@@ -51,6 +53,8 @@ internal sealed class LauncherApp
 
 	public GitHubReleaseCatalog GitHubReleases { get; }
 
+	public PackageCatalog Packages { get; }
+
 	public string? HalfLifeDirectory { get; set; }
 
 	public string? StatusMessage { get; set; }
@@ -61,6 +65,9 @@ internal sealed class LauncherApp
 	{
 		GitHub.DrainMessages( Log );
 		GitHubReleases.DrainMessages( Log );
+		Packages.DrainMessages( Log );
+		DetectHalfLifeDirectory();
+		Packages.EnsureLoaded();
 		m_Window.Draw();
 	}
 
@@ -77,6 +84,8 @@ internal sealed class LauncherApp
 		{
 			HalfLifeDirectory = Utils.Steam.Path.Game( "Half-Life" );
 		}
+
+		Packages.SetGameDirectory( HalfLifeDirectory );
 
 		string? executablePath = GameLocator.FindExecutable( HalfLifeDirectory ?? string.Empty );
 
