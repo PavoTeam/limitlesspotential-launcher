@@ -61,11 +61,21 @@ internal sealed class LauncherApp
 
 	public bool StatusIsError { get; set; }
 
+	public bool ExitRequested { get; private set; }
+
 	public void Draw()
 	{
 		GitHub.DrainMessages( Log );
 		GitHubReleases.DrainMessages( Log );
 		Packages.DrainMessages( Log );
+
+		if( Packages.RestartRequested )
+		{
+			ExitRequested = true;
+			Log.Add( "Restarting the launcher to apply the update.", LogLevel.Info );
+			return;
+		}
+
 		DetectHalfLifeDirectory();
 		Packages.EnsureLoaded();
 		m_Window.Draw();

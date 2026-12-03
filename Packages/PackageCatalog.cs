@@ -29,6 +29,7 @@ using System.Net;
 using Launcher.Auth;
 using Launcher.Diagnostics;
 using Launcher.Models;
+using Launcher.Updates;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
@@ -55,6 +56,7 @@ internal sealed class PackageCatalog
 	private bool m_Loading;
 	private bool m_Loaded;
 	private bool m_Installing;
+	private bool m_RestartRequested;
 	private string? m_InstallingPackage;
 	private string? m_InstallMessage;
 	private bool m_InstallFailed;
@@ -117,6 +119,17 @@ internal sealed class PackageCatalog
 			lock( m_Lock )
 			{
 				return m_Installing;
+			}
+		}
+	}
+
+	public bool RestartRequested
+	{
+		get
+		{
+			lock( m_Lock )
+			{
+				return m_RestartRequested;
 			}
 		}
 	}
@@ -186,6 +199,7 @@ internal sealed class PackageCatalog
 			m_Loading = false;
 			m_Loaded = false;
 			m_Error = null;
+			m_RestartRequested = false;
 		}
 
 		previousCancellation?.Cancel();
@@ -264,6 +278,7 @@ internal sealed class PackageCatalog
 			m_Loading = false;
 			m_Loaded = false;
 			m_Installing = false;
+			m_RestartRequested = false;
 			m_InstallingPackage = null;
 			m_InstallMessage = null;
 			m_InstallFailed = false;
@@ -317,15 +332,6 @@ internal sealed class PackageCatalog
 			return;
 		}
 
-		if( string.Equals( status.Name, LauncherPackageName, StringComparison.OrdinalIgnoreCase ) )
-		{
-			SetInstallResult(
-				false,
-				"The launcher cannot replace itself while it is running. Open the release page to download the new launcher." );
-
-			return;
-		}
-
 		CancellationTokenSource cancellation;
 		string gameDirectory;
 
@@ -336,14 +342,14 @@ internal sealed class PackageCatalog
 				return;
 			}
 
-			if( string.IsNullOrWhiteSpace( m_GameDirectory ) )
+			if( string.IsNullOrWhiteSpace( m_GameDirectory ) && !status.IsLauncher )
 			{
 				m_InstallMessage = "Select the Half-Life folder before installing a package.";
 				m_InstallFailed = true;
 				return;
 			}
 
-			gameDirectory = m_GameDirectory;
+			gameDirectory = m_GameDirectory ?? string.Empty;
 			cancellation = new CancellationTokenSource();
 			m_InstallCancellation = cancellation;
 			m_Installing = true;
@@ -615,6 +621,7 @@ internal sealed class PackageCatalog
 		CancellationTokenSource cancellation )
 	{
 		string? tempDirectory = null;
+		bool keepTempDirectory = false;
 
 		try
 		{
@@ -668,6 +675,27 @@ internal sealed class PackageCatalog
 				TarFile.ExtractToDirectory( gzip, extractDirectory, true );
 			}
 
+			if( status.IsLauncher )
+			{
+				string? launcherSource = LauncherUpdater.FindLauncherDirectory( extractDirectory );
+
+				if( launcherSource is null )
+				{
+					throw new InvalidOperationException( "The release asset does not contain a launcher executable." );
+				}
+
+				LauncherUpdater.StartSelfUpdate( launcherSource, tempDirectory );
+				keepTempDirectory = true;
+
+				lock( m_Lock )
+				{
+					m_RestartRequested = true;
+				}
+
+				SetInstallResult( true, $"Downloaded launcher {PackageVersion.Format( version )}. Restarting to apply the update." );
+				return;
+			}
+
 			string? modSource = FindModDirectory( extractDirectory );
 
 			if( modSource is null )
@@ -693,7 +721,7 @@ internal sealed class PackageCatalog
 		}
 		finally
 		{
-			if( tempDirectory is not null )
+			if( tempDirectory is not null && !keepTempDirectory )
 			{
 				try
 				{
@@ -837,12 +865,10 @@ internal sealed class PackageCatalog
 		return IsLauncher( packageName ) ? CurrentLauncherVersion() : null;
 	}
 
-	private static GitHubReleaseAsset? SelectAsset(
-		string packageName,
-		string version,
-		GitHubRelease release )
+	private static GitHubReleaseAsset? SelectAsset( string packageName, string version, GitHubRelease release )
 	{
-		string extension = OperatingSystem.IsWindows() ? ".zip" : ".tar.gz";
+		bool isLauncher = string.Equals( packageName, LauncherPackageName, StringComparison.OrdinalIgnoreCase );
+		string extension = isLauncher || OperatingSystem.IsWindows() ? ".zip" : ".tar.gz";
 		string platform = OperatingSystem.IsWindows() ? "win" : "linux";
 		GitHubReleaseAsset? platformFallback = null;
 		GitHubReleaseAsset? versionFallback = null;
@@ -863,9 +889,9 @@ internal sealed class PackageCatalog
 
 			bool platformMatches = name.Contains( platform, StringComparison.Ordinal );
 			bool versionMatches = name.Contains( version, StringComparison.Ordinal );
-			bool packageMatches = name.StartsWith( $"{packageName.ToLowerInvariant()}-", StringComparison.Ordinal ) ||
-				( string.Equals( packageName, "launcher", StringComparison.OrdinalIgnoreCase ) &&
-					name.StartsWith( "lplauncher-", StringComparison.Ordinal ) );
+			bool packageMatches = ( name.StartsWith( $"{packageName.ToLowerInvariant()}-", StringComparison.Ordinal )
+				|| ( isLauncher && name.StartsWith( "lplauncher-", StringComparison.Ordinal ) )
+			);
 
 			if( platformMatches && versionMatches && packageMatches )
 			{

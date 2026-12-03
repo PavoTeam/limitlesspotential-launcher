@@ -25,6 +25,7 @@ SOFTWARE.
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using ImGuiNET;
+using Launcher.Updates;
 using Veldrid;
 using Veldrid.Sdl2;
 using Veldrid.StartupUtilities;
@@ -36,11 +37,19 @@ internal static class Program
 	private const string WindowTitle = "Limitless Potential Launcher";
 
 	[STAThread]
-	private static void Main()
+	private static int Main( string[] args )
 	{
+		if( LauncherUpdater.TryHandleCommandLine( args, out int exitCode ) )
+		{
+			return exitCode;
+		}
+
+		LauncherUpdater.CleanupStaleDirectories();
+
 		LauncherApp app = new LauncherApp();
 		app.Log.Add( $"Launcher {g_ProjectInfo.Version} starting on {RuntimeInformation.OSDescription} ({RuntimeInformation.ProcessArchitecture})." );
 		RunWindow( app );
+		return 0;
 	}
 
 	private static void RunWindow( LauncherApp app )
@@ -104,6 +113,11 @@ internal static class Program
 
 			imguiRenderer.Update( deltaSeconds, input );
 			app.Draw();
+
+			if( app.ExitRequested )
+			{
+				break;
+			}
 
 			commandList.Begin();
 			commandList.SetFramebuffer( graphicsDevice.MainSwapchain.Framebuffer );

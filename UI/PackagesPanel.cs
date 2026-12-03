@@ -265,41 +265,40 @@ internal sealed class PackagesPanel
 				ImGui.EndChild();
 			}
 
+			string installLabel;
+
 			if( status.IsLauncher )
+				installLabel = status.IsUpdateAvailable ? "Update and restart" : "Reinstall and restart";
+			else if( status.IsUpdateAvailable )
+				installLabel = "Install update";
+			else if( status.IsInstalled )
+				installLabel = "Reinstall";
+			else
+				installLabel = "Install";
+
+			if( ImGui.Button( installLabel ) )
 			{
-				if( !string.IsNullOrWhiteSpace( release.HtmlUrl ) && ImGui.Button( "Open release" ) )
+				catalog.Install( status );
+				ImGui.CloseCurrentPopup();
+				open = false;
+				m_SelectedPackage = null;
+			}
+
+			if( !string.IsNullOrWhiteSpace( release.HtmlUrl ) )
+			{
+				ImGui.SameLine();
+
+				if( ImGui.Button( "Open release" ) )
 				{
 					UrlLauncher.Open( m_App, release.HtmlUrl );
 				}
 			}
-			else
-			{
-				string installLabel = status.IsUpdateAvailable ? "Install update" : status.IsInstalled ? "Reinstall" : "Install";
 
-				if( ImGui.Button( installLabel ) )
-				{
-					catalog.Install( status );
-					ImGui.CloseCurrentPopup();
-					open = false;
-					m_SelectedPackage = null;
-				}
-
-				if( !string.IsNullOrWhiteSpace( release.HtmlUrl ) )
-				{
-					ImGui.SameLine();
-
-					if( ImGui.Button( "Open release" ) )
-					{
-						UrlLauncher.Open( m_App, release.HtmlUrl );
-					}
-				}
-			}
-
-			if( status.IsUpdateAvailable && status.IsLauncher )
+			if( status.IsLauncher )
 			{
 				ImGui.PushStyleColor( ImGuiCol.Text, Theme.WarningColor );
 				ImGui.PushTextWrapPos( ImGui.GetCursorPosX() + 480 );
-				ImGui.TextWrapped( "The launcher cannot replace itself while it is running. Use the release page instead." );
+				ImGui.TextWrapped( "The launcher will close, replace its files, and reopen automatically." );
 				ImGui.PopTextWrapPos();
 				ImGui.PopStyleColor();
 			}
