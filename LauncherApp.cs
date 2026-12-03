@@ -22,6 +22,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 **/
 
+using Launcher.Auth;
 using Launcher.Diagnostics;
 using Launcher.Game;
 using Launcher.UI;
@@ -37,10 +38,18 @@ internal sealed class LauncherApp
 	public LauncherApp()
 	{
 		Log = new LauncherLog();
+		GitHub = new GitHubAuth( new GitHubTokenStore() );
+		GitHubReleases = new GitHubReleaseCatalog( GitHub );
 		m_Window = new LauncherWindow( this );
+
+		GitHub.RestoreSession();
 	}
 
 	public LauncherLog Log { get; }
+
+	public GitHubAuth GitHub { get; }
+
+	public GitHubReleaseCatalog GitHubReleases { get; }
 
 	public string? HalfLifeDirectory { get; set; }
 
@@ -50,6 +59,8 @@ internal sealed class LauncherApp
 
 	public void Draw()
 	{
+		GitHub.DrainMessages( Log );
+		GitHubReleases.DrainMessages( Log );
 		m_Window.Draw();
 	}
 
@@ -64,7 +75,7 @@ internal sealed class LauncherApp
 
 		if( string.IsNullOrWhiteSpace( HalfLifeDirectory ) )
 		{
-			HalfLifeDirectory = Utils.Steam.Path.HalfLife();
+			HalfLifeDirectory = Utils.Steam.Path.Game( "Half-Life" );
 		}
 
 		string? executablePath = GameLocator.FindExecutable( HalfLifeDirectory ?? string.Empty );

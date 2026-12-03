@@ -44,12 +44,16 @@ internal sealed class LauncherWindow
 	private readonly LauncherApp m_App;
 	private readonly ConsolePanel m_Console;
 	private readonly DirectoryBrowser m_DirectoryBrowser;
+	private readonly GitHubLoginPanel m_GitHubLoginPanel;
+	private readonly GitHubReleasesPanel m_GitHubReleasesPanel;
 
 	public LauncherWindow( LauncherApp app )
 	{
 		m_App = app;
 		m_Console = new ConsolePanel( app.Log );
 		m_DirectoryBrowser = new DirectoryBrowser( app );
+		m_GitHubLoginPanel = new GitHubLoginPanel( app );
+		m_GitHubReleasesPanel = new GitHubReleasesPanel( app );
 	}
 
 	public void Draw()
@@ -66,6 +70,11 @@ internal sealed class LauncherWindow
 
 		ImGui.TextUnformatted( $"Game version: <Unimplemented>" );
 		ImGui.TextUnformatted( $"Launcher version: {g_ProjectInfo.Version}" );
+
+		ImGui.Separator();
+
+		m_GitHubLoginPanel.Draw();
+		m_GitHubReleasesPanel.Draw();
 
 		ImGui.Separator();
 

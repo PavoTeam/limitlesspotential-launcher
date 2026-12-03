@@ -107,7 +107,7 @@ internal static class Program
 
 			commandList.Begin();
 			commandList.SetFramebuffer( graphicsDevice.MainSwapchain.Framebuffer );
-			commandList.ClearColorTarget( 0, new RgbaFloat( 0.10f, 0.10f, 0.12f, 1f ) );
+			commandList.ClearColorTarget( 0, new RgbaFloat( 0.10f, 0.10f, 0.12f, 1.0f ) );
 			imguiRenderer.Render( graphicsDevice, commandList );
 			commandList.End();
 
