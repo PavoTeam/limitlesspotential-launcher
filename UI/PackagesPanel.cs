@@ -138,7 +138,14 @@ internal sealed class PackagesPanel
 			m_OpenPopup = true;
 		}
 
-		if( status.LatestRelease is null )
+		if( status.IsLauncher )
+		{
+			if( status.IsUpdateAvailable )
+			{
+				ImGui.TextColored( Theme.WarningColor, $"New release: {status.LatestText}" );
+			}
+		}
+		else if( status.LatestRelease is null )
 		{
 			ImGui.TextDisabled( "Latest: press \"Releases\" to check." );
 		}
@@ -196,6 +203,8 @@ internal sealed class PackagesPanel
 
 		bool open = true;
 
+		ImGui.SetNextWindowSizeConstraints( new Vector2( 560, 0 ), new Vector2( 560, float.MaxValue ) );
+
 		if( !ImGui.BeginPopupModal( PopupId, ref open, ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoSavedSettings ) )
 		{
 			if( !open )
@@ -211,7 +220,9 @@ internal sealed class PackagesPanel
 		if( !string.IsNullOrWhiteSpace( status.Description ) )
 		{
 			ImGui.PushStyleColor( ImGuiCol.Text, ImGui.GetStyle().Colors[(int)ImGuiCol.TextDisabled] );
+			ImGui.PushTextWrapPos( ImGui.GetCursorPosX() + 480 );
 			ImGui.TextWrapped( status.Description );
+			ImGui.PopTextWrapPos();
 			ImGui.PopStyleColor();
 		}
 
@@ -234,9 +245,9 @@ internal sealed class PackagesPanel
 
 			if( status.IsUpdateAvailable )
 			{
-				ImGui.TextColored( Theme.WarningColor, "An update is available." );
+				ImGui.TextColored( Theme.WarningColor, status.IsLauncher ? "A new launcher release is available." : "An update is available." );
 			}
-			else
+			else if( !status.IsLauncher )
 			{
 				ImGui.TextColored( Theme.SuccessColor, "This package is up to date." );
 			}
@@ -245,7 +256,7 @@ internal sealed class PackagesPanel
 			{
 				ImGui.Separator();
 				ImGui.TextUnformatted( "Changelog" );
-				ImGui.BeginChild( "##packageChangelog", new Vector2( 520, 160 ), true );
+				ImGui.BeginChild( "##packageChangelog", new Vector2( -1, 160 ), true );
 				ImGui.TextWrapped( release.Body );
 				ImGui.EndChild();
 			}
@@ -274,12 +285,13 @@ internal sealed class PackagesPanel
 				UrlLauncher.Open( m_App, release.HtmlUrl );
 			}
 
-			if( status.IsUpdateAvailable &&
-				string.Equals( status.Name, "launcher", StringComparison.OrdinalIgnoreCase ) )
+			if( status.IsUpdateAvailable && status.IsLauncher )
 			{
-				ImGui.TextColored(
-					Theme.WarningColor,
-					"The launcher cannot replace itself while it is running. Use the release page instead." );
+				ImGui.PushStyleColor( ImGuiCol.Text, Theme.WarningColor );
+				ImGui.PushTextWrapPos( ImGui.GetCursorPosX() + 480 );
+				ImGui.TextWrapped( "The launcher cannot replace itself while it is running. Use the release page instead." );
+				ImGui.PopTextWrapPos();
+				ImGui.PopStyleColor();
 			}
 		}
 		else

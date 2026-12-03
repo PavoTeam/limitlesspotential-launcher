@@ -126,7 +126,13 @@ internal sealed class GitHubReleaseCatalog
 			return;
 		}
 
-		GitHubRelease[] releases = entry.Releases;
+		GitHubRelease[] releases = ExcludeDrafts( entry.Releases );
+
+		if( releases.Length == 0 )
+		{
+			return;
+		}
+
 		Array.Sort( releases, ( left, right ) => Nullable.Compare( right.PublishedAt, left.PublishedAt ) );
 
 		lock( m_Lock )
@@ -208,6 +214,7 @@ internal sealed class GitHubReleaseCatalog
 				cancellation.Token
 			);
 
+			releases = ExcludeDrafts( releases );
 			Array.Sort( releases, ( left, right ) => Nullable.Compare( right.PublishedAt, left.PublishedAt ) );
 			DateTimeOffset checkedAt = DateTimeOffset.Now;
 
@@ -307,6 +314,11 @@ internal sealed class GitHubReleaseCatalog
 				$"Could not access {GitHubRepositoryOptions.FullName}. Make sure your GitHub account has read access and that PavoTeam allows this OAuth App.",
 			_ => error.Message
 		};
+	}
+
+	private static GitHubRelease[] ExcludeDrafts( IEnumerable<GitHubRelease> releases )
+	{
+		return releases.Where( release => !release.Draft ).ToArray();
 	}
 
 	private void Enqueue( string message, LogLevel level )

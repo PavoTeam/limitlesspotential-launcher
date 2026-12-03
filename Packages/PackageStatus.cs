@@ -49,6 +49,8 @@ internal sealed class PackageStatus
 
 	public bool IsInstalled => InstalledVersion is not null;
 
+	public bool IsLauncher => string.Equals( Name, "launcher", StringComparison.OrdinalIgnoreCase );
+
 	public bool IsUpdateAvailable => LatestVersion is not null && ( InstalledVersion is null || PackageVersion.Compare( LatestVersion, InstalledVersion ) > 0 );
 
 	public string InstalledText => InstalledVersion is not null ? PackageVersion.Format( InstalledVersion ) : "not installed";

@@ -26,11 +26,11 @@ using System.Collections.Concurrent;
 using System.Formats.Tar;
 using System.IO.Compression;
 using System.Net;
-using System.Text.Json;
-using System.Text.Json.Serialization;
 using Launcher.Auth;
 using Launcher.Diagnostics;
 using Launcher.Models;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 
 namespace Launcher.Packages;
 
@@ -39,17 +39,6 @@ internal sealed class PackageCatalog
 	private const string PackageManifestPath = "src/package.json";
 	private const string InstalledManifestPath = "lp/manifest.json";
 	private const string LauncherPackageName = "launcher";
-
-	private static readonly JsonSerializerOptions JsonOptions = new JsonSerializerOptions
-	{
-		PropertyNameCaseInsensitive = true
-	};
-
-	private static readonly JsonSerializerOptions WriteOptions = new JsonSerializerOptions
-	{
-		WriteIndented = true,
-		DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
-	};
 
 	private readonly GitHubAuth m_Auth;
 	private readonly GitHubReleaseCatalog m_Releases;
@@ -60,6 +49,7 @@ internal sealed class PackageCatalog
 	private CancellationTokenSource? m_InstallCancellation;
 	private List<PackageDefinition> m_Definitions = new();
 	private Dictionary<string, int[]> m_Installed = new( StringComparer.OrdinalIgnoreCase );
+	private JObject? m_Manifest;
 	private string? m_GameDirectory;
 	private bool m_ManifestExists;
 	private bool m_Loading;
@@ -191,6 +181,7 @@ internal sealed class PackageCatalog
 			m_Cancellation = null;
 			m_Definitions = new List<PackageDefinition>();
 			m_Installed = new Dictionary<string, int[]>( StringComparer.OrdinalIgnoreCase );
+			m_Manifest = null;
 			m_ManifestExists = false;
 			m_Loading = false;
 			m_Loaded = false;
@@ -268,6 +259,7 @@ internal sealed class PackageCatalog
 			m_InstallCancellation = null;
 			m_Definitions = new List<PackageDefinition>();
 			m_Installed = new Dictionary<string, int[]>( StringComparer.OrdinalIgnoreCase );
+			m_Manifest = null;
 			m_ManifestExists = false;
 			m_Loading = false;
 			m_Loaded = false;
@@ -298,7 +290,13 @@ internal sealed class PackageCatalog
 
 		foreach( PackageDefinition definition in definitions )
 		{
-			installed.TryGetValue( definition.Name, out int[]? installedVersion );
+			int[]? installedVersion = GetLocalVersion( definition.Name );
+
+			if( installedVersion is null )
+			{
+				installed.TryGetValue( definition.Name, out installedVersion );
+			}
+
 			PackageRelease? latest = FindLatestRelease( definition.Name, releases );
 
 			statuses.Add( new PackageStatus(
@@ -368,43 +366,76 @@ internal sealed class PackageCatalog
 				gameDirectory = m_GameDirectory;
 			}
 
-			Dictionary<string, PackageEntry>? installedEntries = TryReadInstalledManifest( gameDirectory );
-			bool hasManifest = installedEntries is { Count: > 0 };
+			JObject? manifest = TryReadInstalledManifest( gameDirectory );
+			bool hasManifest = manifest is { Count: > 0 };
 
-			Dictionary<string, PackageEntry> entries;
-			string source;
+			JObject source;
+			string sourceName;
 
 			if( hasManifest )
 			{
-				entries = installedEntries!;
-				source = InstalledManifestPath;
+				source = manifest!;
+				sourceName = InstalledManifestPath;
 			}
 			else
 			{
-				(entries, source) = await ReadSourceManifestAsync( cancellation.Token );
+				(source, sourceName) = await ReadSourceManifestAsync( cancellation.Token );
 			}
 
-			List<PackageDefinition> definitions = new List<PackageDefinition>( entries.Count );
+			JObject manifestRoot = (JObject)source.DeepClone();
+			List<PackageDefinition> definitions = new List<PackageDefinition>( source.Count );
 			Dictionary<string, int[]> installed = new Dictionary<string, int[]>( StringComparer.OrdinalIgnoreCase );
 
-			foreach( (string name, PackageEntry entry) in entries )
+			foreach( JProperty property in source.Properties() )
 			{
-				if( entry.Version is not { Length: 3 } version || version.Any( part => part < 0 ) )
+				if( property.Value is not JObject package )
 				{
-					throw new JsonException( $"{name}.version must be a [major, minor, patch] array of non-negative numbers." );
+					throw new JsonException( $"{sourceName}: \"{property.Name}\" must be a JSON object." );
 				}
 
-				definitions.Add( new PackageDefinition( name, entry.Description, version ) );
+				int[] version = ReadVersion( property.Name, package, sourceName );
+
+				definitions.Add( new PackageDefinition( property.Name, package.Value<string>( "description" ), version ) );
 
 				if( hasManifest )
 				{
-					installed[name] = version;
+					installed[property.Name] = version;
 				}
 			}
 
 			if( definitions.Count == 0 )
 			{
-				throw new JsonException( "The package manifest does not define any package objects." );
+				throw new JsonException( $"{sourceName} does not define any package objects." );
+			}
+
+			bool manifestChanged = false;
+
+			if( hasManifest )
+			{
+				if( !definitions.Any( definition => IsLauncher( definition.Name ) ) )
+				{
+					int[] launcherVersion = CurrentLauncherVersion();
+					definitions.Add( new PackageDefinition( LauncherPackageName, null, launcherVersion ) );
+					installed[LauncherPackageName] = launcherVersion;
+					manifestChanged = true;
+				}
+
+				foreach( PackageDefinition definition in definitions )
+				{
+					int[]? localVersion = GetLocalVersion( definition.Name );
+
+					if( localVersion is null )
+					{
+						continue;
+					}
+
+					if( !installed.TryGetValue( definition.Name, out int[]? recordedVersion )
+					|| PackageVersion.Compare( localVersion, recordedVersion ) > 0 )
+					{
+						installed[definition.Name] = localVersion;
+						manifestChanged = true;
+					}
+				}
 			}
 
 			lock( m_Lock )
@@ -416,13 +447,27 @@ internal sealed class PackageCatalog
 
 				m_Definitions = definitions;
 				m_Installed = installed;
+				m_Manifest = hasManifest ? manifestRoot : null;
 				m_ManifestExists = hasManifest;
 				m_Loading = false;
 				m_Loaded = true;
 				m_Error = null;
 			}
 
-			Enqueue( $"Loaded {definitions.Count} package definition(s) from {source}.", LogLevel.Success );
+			if( manifestChanged && !string.IsNullOrWhiteSpace( gameDirectory ) )
+			{
+				try
+				{
+					WriteInstalledManifest( gameDirectory, manifestRoot, definitions, installed );
+					Enqueue( $"Updated {InstalledManifestPath} with the installed package versions.", LogLevel.Success );
+				}
+				catch( Exception error ) when( error is IOException or UnauthorizedAccessException or NotSupportedException or JsonException )
+				{
+					Enqueue( $"Could not update {InstalledManifestPath}: {error.Message}", LogLevel.Warning );
+				}
+			}
+
+			Enqueue( $"Loaded {definitions.Count} package definition(s) from {sourceName}.", LogLevel.Success );
 		}
 		catch( OperationCanceledException ) when( cancellation.IsCancellationRequested )
 		{
@@ -461,7 +506,7 @@ internal sealed class PackageCatalog
 		}
 	}
 
-	private async Task<(Dictionary<string, PackageEntry> Entries, string Source)> ReadSourceManifestAsync(
+	private async Task<(JObject Root, string Source)> ReadSourceManifestAsync(
 		CancellationToken cancellationToken )
 	{
 		string? localPath = LocalPackageManifest.Find();
@@ -484,18 +529,17 @@ internal sealed class PackageCatalog
 			source = $"{GitHubRepositoryOptions.FullName}/{PackageManifestPath}";
 		}
 
-		Dictionary<string, PackageEntry>? entries =
-			JsonSerializer.Deserialize<Dictionary<string, PackageEntry>>( json, JsonOptions );
+		JObject root = ParseManifest( json, source );
 
-		if( entries is null || entries.Count == 0 )
+		if( root.Count == 0 )
 		{
-			throw new JsonException( $"{PackageManifestPath} does not define any package objects." );
+			throw new JsonException( $"{source} does not define any package objects." );
 		}
 
-		return (entries, source);
+		return (root, source);
 	}
 
-	private Dictionary<string, PackageEntry>? TryReadInstalledManifest( string? gameDirectory )
+	private JObject? TryReadInstalledManifest( string? gameDirectory )
 	{
 		if( string.IsNullOrWhiteSpace( gameDirectory ) )
 		{
@@ -511,11 +555,8 @@ internal sealed class PackageCatalog
 				return null;
 			}
 
-			string json = File.ReadAllText( path );
-			Dictionary<string, PackageEntry>? entries =
-				JsonSerializer.Deserialize<Dictionary<string, PackageEntry>>( json, JsonOptions );
-
-			return entries is { Count: > 0 } ? entries : null;
+			JObject root = ParseManifest( File.ReadAllText( path ), path );
+			return root.Count > 0 ? root : null;
 		}
 		catch( Exception error ) when(
 			error is IOException or UnauthorizedAccessException or JsonException or NotSupportedException )
@@ -523,6 +564,49 @@ internal sealed class PackageCatalog
 			Enqueue( $"Could not read {path}: {error.Message}", LogLevel.Warning );
 			return null;
 		}
+	}
+
+	private static JObject ParseManifest( string json, string source )
+	{
+		try
+		{
+			return JObject.Parse( json );
+		}
+		catch( JsonReaderException error )
+		{
+			throw new JsonException( $"{source} is not valid JSON: {error.Message}", error );
+		}
+	}
+
+	private static int[] ReadVersion( string packageName, JObject package, string source )
+	{
+		if( package["version"] is not JArray parts || parts.Count != 3 )
+		{
+			throw new JsonException( $"{source}: {packageName}.version must be a [major, minor, patch] array." );
+		}
+
+		int[] version = new int[parts.Count];
+
+		for( int index = 0; index < parts.Count; index++ )
+		{
+			JToken part = parts[index];
+
+			if( part.Type != JTokenType.Integer )
+			{
+				throw new JsonException( $"{source}: {packageName}.version must contain only numbers." );
+			}
+
+			int value = part.Value<int>();
+
+			if( value < 0 )
+			{
+				throw new JsonException( $"{source}: {packageName}.version must not contain negative numbers." );
+			}
+
+			version[index] = value;
+		}
+
+		return version;
 	}
 
 	private async Task InstallAsync(
@@ -640,6 +724,7 @@ internal sealed class PackageCatalog
 	{
 		List<PackageDefinition> definitions;
 		Dictionary<string, int[]> installed;
+		JObject? manifest;
 		string? gameDirectory;
 
 		lock( m_Lock )
@@ -650,8 +735,18 @@ internal sealed class PackageCatalog
 				[packageName] = version
 			};
 
+			int[] launcherVersion = CurrentLauncherVersion();
+
+			if( !installed.TryGetValue( LauncherPackageName, out int[]? recordedVersion )
+			|| PackageVersion.Compare( launcherVersion, recordedVersion ) > 0 )
+			{
+				installed[LauncherPackageName] = launcherVersion;
+			}
+
 			m_Installed = installed;
 			m_ManifestExists = true;
+			m_Manifest ??= new JObject();
+			manifest = m_Manifest;
 			gameDirectory = m_GameDirectory;
 		}
 
@@ -662,7 +757,7 @@ internal sealed class PackageCatalog
 
 		try
 		{
-			WriteInstalledManifest( gameDirectory, definitions, installed, packageName, description );
+			WriteInstalledManifest( gameDirectory, manifest, definitions, installed, packageName, description );
 		}
 		catch( Exception error ) when(
 			error is IOException or UnauthorizedAccessException or NotSupportedException or JsonException )
@@ -674,60 +769,48 @@ internal sealed class PackageCatalog
 
 	private static void WriteInstalledManifest(
 		string gameDirectory,
+		JObject? existing,
 		IReadOnlyList<PackageDefinition> definitions,
 		IReadOnlyDictionary<string, int[]> installed,
-		string updatedPackage,
-		string? updatedDescription )
+		string? updatedPackage = null,
+		string? updatedDescription = null )
 	{
 		string modDirectory = Path.Join( gameDirectory, "lp" );
 		Directory.CreateDirectory( modDirectory );
 
-		Dictionary<string, PackageEntry> entries = new Dictionary<string, PackageEntry>( StringComparer.OrdinalIgnoreCase );
+		JObject root = existing is null ? new JObject() : (JObject)existing.DeepClone();
+		Dictionary<string, PackageDefinition> known = new( StringComparer.OrdinalIgnoreCase );
 
 		foreach( PackageDefinition definition in definitions )
 		{
-			int[]? version = installed.TryGetValue( definition.Name, out int[]? installedVersion )
-				? installedVersion
+			known[definition.Name] = definition;
+		}
+
+		foreach( ( string name, int[] version ) in installed )
+		{
+			JObject package = root[name] as JObject ?? new JObject();
+
+			package["version"] = new JArray( version );
+
+			string? description = string.Equals( name, updatedPackage, StringComparison.OrdinalIgnoreCase )
+				? updatedDescription
 				: null;
 
-			if( version is null &&
-				string.Equals( definition.Name, LauncherPackageName, StringComparison.OrdinalIgnoreCase ) )
+			if( string.IsNullOrWhiteSpace( description )
+			&& known.TryGetValue( name, out PackageDefinition? definition ) )
 			{
-				version = CurrentLauncherVersion();
+				description = definition.Description;
 			}
 
-			if( version is null )
+			if( !string.IsNullOrWhiteSpace( description ) )
 			{
-				continue;
+				package["description"] = description;
 			}
 
-			entries[definition.Name] = new PackageEntry
-			{
-				Description = string.Equals( definition.Name, updatedPackage, StringComparison.OrdinalIgnoreCase )
-					? updatedDescription ?? definition.Description
-					: definition.Description,
-				Version = version
-			};
+			root[name] = package;
 		}
 
-		foreach( (string name, int[] version) in installed )
-		{
-			if( entries.ContainsKey( name ) )
-			{
-				continue;
-			}
-
-			entries[name] = new PackageEntry
-			{
-				Description = string.Equals( name, updatedPackage, StringComparison.OrdinalIgnoreCase )
-					? updatedDescription
-					: null,
-				Version = version
-			};
-		}
-
-		string json = JsonSerializer.Serialize( entries, WriteOptions );
-		File.WriteAllText( Path.Join( modDirectory, "manifest.json" ), json );
+		File.WriteAllText( Path.Join( modDirectory, "manifest.json" ), root.ToString( Formatting.Indented ) );
 	}
 
 	private static int[] CurrentLauncherVersion()
@@ -738,6 +821,20 @@ internal sealed class PackageCatalog
 			( int )g_ProjectInfo.Version.Minor,
 			( int )g_ProjectInfo.Version.Patch
 		};
+	}
+
+	private static bool IsLauncher( string packageName )
+	{
+		return string.Equals( packageName, LauncherPackageName, StringComparison.OrdinalIgnoreCase );
+	}
+
+	/// <summary>
+	/// Version of a package that is already present on this machine, independent of the
+	/// manifest. The game will be detected here once it can update itself.
+	/// </summary>
+	private static int[]? GetLocalVersion( string packageName )
+	{
+		return IsLauncher( packageName ) ? CurrentLauncherVersion() : null;
 	}
 
 	private static GitHubReleaseAsset? SelectAsset(
