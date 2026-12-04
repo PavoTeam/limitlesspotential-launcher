@@ -40,16 +40,9 @@ internal sealed class GitHubReleasesPanel
 
 	public void Draw()
 	{
-		if( !m_App.GitHub.IsSignedIn )
-		{
-			return;
-		}
-
 		GitHubReleaseCatalog catalog = m_App.GitHubReleases;
 
-		ImGui.TextUnformatted( "Private releases" );
-		ImGui.SameLine();
-		ImGui.TextDisabled( GitHubRepositoryOptions.FullName );
+		ImGui.TextUnformatted( "Release catalog" );
 		ImGui.SameLine();
 
 		if( ImGui.Button( "Check for new releases##githubReleases" ) )
@@ -59,19 +52,15 @@ internal sealed class GitHubReleasesPanel
 
 		ImGui.SameLine();
 
-		if( ImGui.Button( "Open repository##githubReleases" ) )
+		if( ImGui.Button( "Open game repository##githubReleases" ) )
 		{
-			UrlLauncher.Open( m_App, GitHubRepositoryOptions.HtmlUrl );
+			UrlLauncher.Open( m_App, ReleaseCatalogOptions.Game.HtmlUrl );
 		}
 
 		if( catalog.IsLoading )
 		{
 			ImGui.SameLine();
 			ImGui.TextDisabled( "Checking..." );
-		}
-		else if( catalog.Error is { } error )
-		{
-			ImGui.TextWrapped( error );
 		}
 		else if( catalog.Loaded )
 		{
@@ -92,81 +81,149 @@ internal sealed class GitHubReleasesPanel
 		}
 		else
 		{
-			ImGui.TextDisabled( "Press \"Check for new releases\" to load the latest releases." );
+			ImGui.TextDisabled( "Public releases are available without signing in." );
 		}
 
-		if( catalog.Loaded )
+		ImGui.BeginChild( "##githubReleaseList", new Vector2( 0, 260 ), true );
+
+		IReadOnlyList<ReleaseRepositoryStatus> statuses = catalog.GetRepositoryStatuses();
+
+		DrawRepositoryGroup( "Public releases", statuses.Where( status => !status.Repository.IsInternal ).ToArray() );
+
+		ImGui.Separator();
+		DrawInternalGroup( statuses.Where( status => status.Repository.IsInternal ).ToArray() );
+
+		ImGui.EndChild();
+	}
+
+	private void DrawRepositoryGroup( string title, IReadOnlyList<ReleaseRepositoryStatus> statuses )
+	{
+		ImGui.TextUnformatted( title );
+
+		foreach( ReleaseRepositoryStatus status in statuses )
 		{
-			DrawReleaseList( catalog.Releases );
+			DrawRepository( status );
 		}
 	}
 
-	private void DrawReleaseList( IReadOnlyList<GitHubRelease> releases )
+	private void DrawInternalGroup( IReadOnlyList<ReleaseRepositoryStatus> statuses )
 	{
-		if( releases.Count == 0 )
+		ImGui.TextUnformatted( "Internal releases" );
+		ImGui.SameLine();
+
+		if( !m_App.GitHub.IsSignedIn )
 		{
-			ImGui.TextDisabled( "No releases found in this repository." );
+			ImGui.TextDisabled( "· sign in with GitHub to show them" );
 			return;
 		}
 
-		ImGui.BeginChild( "##githubReleaseList", new Vector2( 0, 160 ), true );
-
-		for( int index = 0; index < releases.Count; index++ )
+		if( m_App.GitHubReleases.InternalAccessDenied )
 		{
-			GitHubRelease release = releases[index];
+			ImGui.TextColored( Theme.WarningColor, "· no read access" );
+		}
+		else if( !m_App.GitHubReleases.InternalVerified )
+		{
+			ImGui.TextDisabled( "· access not checked yet" );
+		}
+		else
+		{
+			ImGui.TextColored( Theme.SuccessColor, "· read access granted" );
+		}
 
-			string title = string.IsNullOrWhiteSpace( release.Name )
-				? release.TagName ?? "(untitled release)"
-				: $"{release.Name} ({release.TagName})";
+		foreach( ReleaseRepositoryStatus status in statuses )
+		{
+			DrawRepository( status );
+		}
+	}
 
-			ImGui.TextUnformatted( title );
+	private void DrawRepository( ReleaseRepositoryStatus status )
+	{
+		string label = $"{status.Repository.FullName} · {( status.Repository.IsInternal ? "internal" : "public" )}";
+		ImGui.TextDisabled( label );
 
-			if( index == 0 && !release.Draft )
+		if( status.IsLoading )
+		{
+			ImGui.SameLine();
+			ImGui.TextDisabled( "checking..." );
+			return;
+		}
+
+		if( status.AccessDenied )
+		{
+			ImGui.SameLine();
+			ImGui.TextColored( Theme.WarningColor, "no read access" );
+			return;
+		}
+
+		if( status.Error is { } error )
+		{
+			ImGui.SameLine();
+			ImGui.TextColored( Theme.ErrorColor, error );
+			return;
+		}
+
+		if( status.Releases.Count == 0 )
+		{
+			ImGui.SameLine();
+			ImGui.TextDisabled( status.Loaded ? "no releases" : "not checked" );
+			return;
+		}
+
+		ImGui.SameLine();
+		ImGui.TextDisabled( $"{status.Releases.Count} release(s)" );
+
+		foreach( ReleaseEntry entry in status.Releases )
+		{
+			DrawRelease( entry );
+		}
+	}
+
+	private void DrawRelease( ReleaseEntry entry )
+	{
+		string title = string.IsNullOrWhiteSpace( entry.Release.Name )
+			? $"{entry.PackageName} {entry.VersionText}"
+			: $"{entry.PackageName} {entry.VersionText} — {entry.Release.Name}";
+
+		ImGui.TextUnformatted( title );
+		ImGui.SameLine();
+		ImGui.TextDisabled( $"({entry.TagText})" );
+
+		if( entry.IsPrerelease )
+		{
+			ImGui.SameLine();
+			ImGui.TextColored( Theme.WarningColor, "[pre-release]" );
+		}
+
+		if( entry.Release.PublishedAt is { } publishedAt )
+		{
+			ImGui.SameLine();
+			ImGui.TextDisabled( publishedAt.ToLocalTime().ToString( "yyyy-MM-dd" ) );
+		}
+
+		if( ReleaseCatalogOptions.IsInstallable( entry.PackageName ) )
+		{
+			ImGui.SameLine();
+
+			if( ImGui.SmallButton( $"Install##install{entry.Repository.Name}{entry.TagText}" ) )
 			{
-				ImGui.SameLine();
-				ImGui.TextColored( Theme.SuccessColor, "[latest]" );
-			}
-
-			if( release.Draft )
-			{
-				ImGui.SameLine();
-				ImGui.TextColored( Theme.WarningColor, "[draft]" );
-			}
-
-			if( release.Prerelease )
-			{
-				ImGui.SameLine();
-				ImGui.TextColored( Theme.WarningColor, "[pre-release]" );
-			}
-
-			if( release.PublishedAt is not null )
-			{
-				ImGui.SameLine();
-				ImGui.TextDisabled( release.PublishedAt.Value.ToLocalTime().ToString( "yyyy-MM-dd HH:mm" ) );
-			}
-
-			if( release.HtmlUrl is not null )
-			{
-				ImGui.SameLine();
-
-				if( ImGui.SmallButton( $"Open##release{index}" ) )
-				{
-					UrlLauncher.Open( m_App, release.HtmlUrl );
-				}
-			}
-
-			foreach( GitHubReleaseAsset asset in release.Assets )
-			{
-				ImGui.TextDisabled( $"  - {asset.Name ?? "(unnamed asset)"} ({FormatSize( asset.Size )})" );
-			}
-
-			if( index < releases.Count - 1 )
-			{
-				ImGui.Separator();
+				m_App.Packages.InstallRelease( entry, ReleaseCatalogOptions.Description( entry.PackageName ) );
 			}
 		}
 
-		ImGui.EndChild();
+		if( !string.IsNullOrWhiteSpace( entry.Release.HtmlUrl ) )
+		{
+			ImGui.SameLine();
+
+			if( ImGui.SmallButton( $"Open##open{entry.Repository.Name}{entry.TagText}" ) )
+			{
+				UrlLauncher.Open( m_App, entry.Release.HtmlUrl );
+			}
+		}
+
+		foreach( GitHubReleaseAsset asset in entry.Release.Assets )
+		{
+			ImGui.TextDisabled( $"  - {asset.Name ?? "(unnamed asset)"} ({FormatSize( asset.Size )})" );
+		}
 	}
 
 	private static string FormatSize( long bytes )

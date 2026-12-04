@@ -35,6 +35,8 @@ internal sealed class LauncherApp
 	private readonly LauncherWindow m_Window;
 
 	private bool m_HalfLifeDirectoryDetected;
+	private bool m_ReleaseCheckStarted;
+	private bool m_WasSignedIn;
 
 	public LauncherApp()
 	{
@@ -76,9 +78,44 @@ internal sealed class LauncherApp
 			return;
 		}
 
+		UpdateReleaseCatalog();
+
 		DetectHalfLifeDirectory();
 		Packages.EnsureLoaded();
 		m_Window.Draw();
+	}
+
+	private void UpdateReleaseCatalog()
+	{
+		bool signedIn = GitHub.IsSignedIn;
+
+		if( !m_ReleaseCheckStarted )
+		{
+			m_ReleaseCheckStarted = true;
+			m_WasSignedIn = signedIn;
+
+			// Public releases do not require a GitHub account.
+			// So they are loaded on startup.
+			// Internal releases are added by a later refresh once a signed-in account is available.
+			GitHubReleases.Refresh();
+			return;
+		}
+
+		if( signedIn == m_WasSignedIn )
+		{
+			return;
+		}
+
+		m_WasSignedIn = signedIn;
+
+		if( signedIn )
+		{
+			GitHubReleases.Refresh();
+		}
+		else
+		{
+			GitHubReleases.ClearInternal();
+		}
 	}
 
 	public void DetectHalfLifeDirectory()

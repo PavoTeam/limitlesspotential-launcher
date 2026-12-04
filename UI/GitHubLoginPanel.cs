@@ -80,7 +80,7 @@ internal sealed class GitHubLoginPanel
 		if( ImGui.Button( "Sign out##github" ) )
 		{
 			auth.SignOut();
-			m_App.GitHubReleases.Clear();
+			m_App.GitHubReleases.ClearInternal();
 			m_App.Packages.Clear();
 		}
 

@@ -81,12 +81,44 @@ internal sealed class GitHubApiClient : IDisposable
 		);
 	}
 
-	public Task<GitHubRelease[]> GetReleasesAsync( string owner, string name, CancellationToken cancellationToken )
+	public async Task<GitHubReleaseResponse> GetReleasesAsync( string owner, string name, string? etag, string? lastModified, bool authenticate, CancellationToken cancellationToken )
 	{
-		return GetAsync<GitHubRelease[]>(
+		using HttpRequestMessage request = CreateRequest(
+			HttpMethod.Get,
 			$"repos/{Uri.EscapeDataString( owner )}/{Uri.EscapeDataString( name )}/releases?per_page=100",
+			authenticate
+		);
+
+		if( !string.IsNullOrWhiteSpace( etag ) )
+		{
+			request.Headers.TryAddWithoutValidation( "If-None-Match", etag );
+		}
+
+		if( !string.IsNullOrWhiteSpace( lastModified ) )
+		{
+			request.Headers.TryAddWithoutValidation( "If-Modified-Since", lastModified );
+		}
+
+		using HttpResponseMessage response = await m_Http.SendAsync(
+			request,
+			HttpCompletionOption.ResponseHeadersRead,
 			cancellationToken
 		);
+
+		string? responseETag = response.Headers.ETag?.ToString();
+		string? responseLastModified = response.Content.Headers.LastModified?.ToString( "R" );
+
+		if( response.StatusCode == HttpStatusCode.NotModified )
+		{
+			return new GitHubReleaseResponse( true, Array.Empty<GitHubRelease>(), responseETag ?? etag, responseLastModified ?? lastModified );
+		}
+
+		await EnsureSuccessAsync( response, cancellationToken );
+
+		await using Stream stream = await response.Content.ReadAsStreamAsync( cancellationToken );
+		GitHubRelease[]? releases = await JsonSerializer.DeserializeAsync<GitHubRelease[]>( stream, JsonOptions, cancellationToken );
+
+		return new GitHubReleaseResponse( false, releases ?? throw new GitHubApiException( response.StatusCode, "GitHub returned an empty release list." ), responseETag, responseLastModified );
 	}
 
 	public Task<GitHubTag[]> GetTagsAsync( string owner, string name, CancellationToken cancellationToken )
@@ -139,9 +171,9 @@ internal sealed class GitHubApiClient : IDisposable
 		);
 	}
 
-	public async Task DownloadAsync( string url, Stream destination, CancellationToken cancellationToken )
+	public async Task DownloadAsync( string url, Stream destination, bool authenticate, CancellationToken cancellationToken )
 	{
-		using HttpRequestMessage request = CreateRequest( HttpMethod.Get, url );
+		using HttpRequestMessage request = CreateRequest( HttpMethod.Get, url, authenticate );
 		request.Headers.Accept.Clear();
 		request.Headers.Accept.ParseAdd( "application/octet-stream" );
 
@@ -160,7 +192,7 @@ internal sealed class GitHubApiClient : IDisposable
 		m_Http.Dispose();
 	}
 
-	private HttpRequestMessage CreateRequest( HttpMethod method, string path )
+	private HttpRequestMessage CreateRequest( HttpMethod method, string path, bool authenticate = true )
 	{
 		string url;
 
@@ -179,7 +211,7 @@ internal sealed class GitHubApiClient : IDisposable
 		}
 
 		HttpRequestMessage request = new HttpRequestMessage( method, url );
-		string? token = Volatile.Read( ref m_Token );
+		string? token = authenticate ? Volatile.Read( ref m_Token ) : null;
 
 		if( !string.IsNullOrEmpty( token ) )
 		{
@@ -217,6 +249,25 @@ internal sealed class GitHubApiClient : IDisposable
 			$"GitHub API returned {(int)response.StatusCode} ({response.ReasonPhrase}).{details}"
 		);
 	}
+}
+
+internal sealed class GitHubReleaseResponse
+{
+	public GitHubReleaseResponse( bool notModified, GitHubRelease[] releases, string? etag, string? lastModified )
+	{
+		NotModified = notModified;
+		Releases = releases;
+		ETag = etag;
+		LastModified = lastModified;
+	}
+
+	public bool NotModified { get; }
+
+	public GitHubRelease[] Releases { get; }
+
+	public string? ETag { get; }
+
+	public string? LastModified { get; }
 }
 
 internal sealed class GitHubApiException : Exception

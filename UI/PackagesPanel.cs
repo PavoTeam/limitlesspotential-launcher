@@ -24,6 +24,7 @@ SOFTWARE.
 
 using System.Numerics;
 using ImGuiNET;
+using Launcher.Models;
 using Launcher.Packages;
 
 namespace Launcher.UI;
@@ -35,6 +36,7 @@ internal sealed class PackagesPanel
 	private readonly LauncherApp m_App;
 
 	private string? m_SelectedPackage;
+	private ReleaseEntry? m_SelectedRelease;
 	private bool m_OpenPopup;
 
 	public PackagesPanel( LauncherApp app )
@@ -56,20 +58,16 @@ internal sealed class PackagesPanel
 
 		ImGui.SameLine();
 
-		if( ImGui.SmallButton( "Releases##packages" ) )
+		if( ImGui.SmallButton( "Check releases##packages" ) )
 		{
 			m_App.GitHubReleases.Refresh();
 		}
 
-		ImGui.TextDisabled( catalog.HasManifest ? "Source: lp/manifest.json" : "Source: src/package.json" );
+		ImGui.TextDisabled( catalog.HasManifest ? "Source: lp/manifest.json" : "Source: package.json / built-in catalog" );
 
 		IReadOnlyList<PackageStatus> statuses = Array.Empty<PackageStatus>();
 
-		if( !m_App.GitHub.IsSignedIn )
-		{
-			ImGui.TextDisabled( "Log in with GitHub to load packages." );
-		}
-		else if( catalog.IsLoading )
+		if( catalog.IsLoading )
 		{
 			ImGui.TextDisabled( "Loading packages..." );
 		}
@@ -114,8 +112,10 @@ internal sealed class PackagesPanel
 
 	private void DrawPackage( PackageStatus status, int index )
 	{
+		string channel = status.LatestEntry?.IsInternal == true ? " [internal]" : string.Empty;
+
 		string label = status.IsUpdateAvailable
-			? $"{status.Name}  {status.InstalledText} -> {status.LatestText}##package{index}"
+			? $"{status.Name}  {status.InstalledText} -> {status.LatestText}{channel}##package{index}"
 			: $"{status.Name}  {status.InstalledText}##package{index}";
 
 		if( status.IsUpdateAvailable )
@@ -135,6 +135,7 @@ internal sealed class PackagesPanel
 		if( clicked )
 		{
 			m_SelectedPackage = status.Name;
+			m_SelectedRelease = status.LatestEntry ?? status.Releases.FirstOrDefault();
 			m_OpenPopup = true;
 		}
 
@@ -151,18 +152,20 @@ internal sealed class PackagesPanel
 		}
 		else if( status.LatestRelease is null )
 		{
-			ImGui.TextDisabled( "Latest: press \"Releases\" to check." );
+			ImGui.TextDisabled( "No releases loaded. Use \"Check releases\"." );
 		}
 		else if( status.IsUpdateAvailable )
 		{
-			ImGui.TextColored(
-				Theme.WarningColor,
-				status.IsInstalled ? $"Update available: {status.LatestText}" : $"Not installed; latest is {status.LatestText}"
-			);
+			ImGui.TextColored( Theme.WarningColor, status.IsInstalled ? $"Update available: {status.LatestText}" : $"Not installed; latest is {status.LatestText}" );
 		}
 		else
 		{
 			ImGui.TextColored( Theme.SuccessColor, "Up to date." );
+		}
+
+		if( status.Releases.Count > 0 )
+		{
+			ImGui.TextDisabled( $"{status.Releases.Count} version(s) available." );
 		}
 
 		if( !string.IsNullOrWhiteSpace( status.Description ) )
@@ -202,18 +205,25 @@ internal sealed class PackagesPanel
 		if( status is null )
 		{
 			m_SelectedPackage = null;
+			m_SelectedRelease = null;
 			return;
+		}
+
+		if( m_SelectedRelease is null || !status.Releases.Contains( m_SelectedRelease ) )
+		{
+			m_SelectedRelease = status.Releases.FirstOrDefault();
 		}
 
 		bool open = true;
 
-		ImGui.SetNextWindowSizeConstraints( new Vector2( 560, 0 ), new Vector2( 560, float.MaxValue ) );
+		ImGui.SetNextWindowSizeConstraints( new Vector2( 620, 0 ), new Vector2( 620, float.MaxValue ) );
 
 		if( !ImGui.BeginPopupModal( PopupId, ref open, ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoSavedSettings ) )
 		{
 			if( !open )
 			{
 				m_SelectedPackage = null;
+				m_SelectedRelease = null;
 			}
 
 			return;
@@ -224,7 +234,7 @@ internal sealed class PackagesPanel
 		if( !string.IsNullOrWhiteSpace( status.Description ) )
 		{
 			ImGui.PushStyleColor( ImGuiCol.Text, ImGui.GetStyle().Colors[(int)ImGuiCol.TextDisabled] );
-			ImGui.PushTextWrapPos( ImGui.GetCursorPosX() + 480 );
+			ImGui.PushTextWrapPos( ImGui.GetCursorPosX() + 560 );
 			ImGui.TextWrapped( status.Description );
 			ImGui.PopTextWrapPos();
 			ImGui.PopStyleColor();
@@ -234,80 +244,108 @@ internal sealed class PackagesPanel
 		ImGui.TextUnformatted( $"Installed: {status.InstalledText}" );
 		ImGui.TextUnformatted( $"Latest: {status.LatestText}" );
 
-		if( status.LatestRelease is { } release )
+		ImGui.Separator();
+		ImGui.TextUnformatted( "Available versions" );
+
+		if( status.Releases.Count == 0 )
 		{
-			string releaseName = string.IsNullOrWhiteSpace( release.Name )
-				? release.TagName ?? "(untitled release)"
-				: $"{release.Name} ({release.TagName})";
+			ImGui.PushStyleColor( ImGuiCol.Text, Theme.WarningColor );
+			ImGui.TextWrapped( "No release information has been fetched yet. Use \"Check releases\"." );
+			ImGui.PopStyleColor();
+		}
+		else
+		{
+			ImGui.BeginChild( "##packageVersions", new Vector2( -1, 170 ), true );
 
-			ImGui.TextDisabled( releaseName );
-
-			if( release.PublishedAt is not null )
+			foreach( ReleaseEntry release in status.Releases )
 			{
-				ImGui.TextDisabled( $"Published {release.PublishedAt.Value.ToLocalTime():yyyy-MM-dd HH:mm}" );
+				string source = release.IsInternal ? "internal" : "public";
+				string date = release.Release.PublishedAt is { } publishedAt
+					? publishedAt.ToLocalTime().ToString( "yyyy-MM-dd HH:mm" )
+					: "unknown date";
+				string prerelease = release.IsPrerelease ? " [pre-release]" : string.Empty;
+				string label = $"{release.VersionText}  [{source}]  {date}{prerelease}##release{release.TagText}";
+
+				if( ImGui.Selectable( label, ReferenceEquals( release, m_SelectedRelease ) ) )
+				{
+					m_SelectedRelease = release;
+				}
 			}
 
-			if( status.IsUpdateAvailable )
+			ImGui.EndChild();
+		}
+
+		if( m_SelectedRelease is { } selected )
+		{
+			ImGui.Separator();
+			ImGui.TextUnformatted( $"Selected: {selected.VersionText} ({selected.ChannelText})" );
+			ImGui.TextDisabled( $"Release: {selected.TagText} · {selected.Repository.FullName}" );
+
+			if( selected.Release.PublishedAt is not null )
+			{
+				ImGui.TextDisabled( $"Published {selected.Release.PublishedAt.Value.ToLocalTime():yyyy-MM-dd HH:mm}" );
+			}
+
+			if( status.IsUpdateAvailable && PackageVersion.Compare( selected.Version, status.InstalledVersion ?? Array.Empty<int>() ) > 0 )
 			{
 				ImGui.TextColored( Theme.WarningColor, status.IsLauncher ? "A new launcher release is available." : "An update is available." );
 			}
-			else
-			{
-				ImGui.TextColored( Theme.SuccessColor, "This package is up to date." );
-			}
 
-			if( !string.IsNullOrWhiteSpace( release.Body ) )
+			if( !string.IsNullOrWhiteSpace( selected.Release.Body ) )
 			{
 				ImGui.Separator();
 				ImGui.TextUnformatted( "Changelog" );
 				ImGui.BeginChild( "##packageChangelog", new Vector2( -1, 160 ), true );
-				ImGui.TextWrapped( release.Body );
+				ImGui.TextWrapped( selected.Release.Body );
 				ImGui.EndChild();
 			}
 
 			string installLabel;
 
 			if( status.IsLauncher )
-				installLabel = status.IsUpdateAvailable ? "Update and restart" : "Reinstall and restart";
+			{
+				installLabel = status.IsUpdateAvailable ? "Update and restart" : "Install and restart";
+			}
 			else if( status.IsUpdateAvailable )
-				installLabel = "Install update";
+			{
+				installLabel = $"Install {selected.VersionText}";
+			}
 			else if( status.IsInstalled )
-				installLabel = "Reinstall";
+			{
+				installLabel = $"Reinstall {selected.VersionText}";
+			}
 			else
-				installLabel = "Install";
+			{
+				installLabel = $"Install {selected.VersionText}";
+			}
 
 			if( ImGui.Button( installLabel ) )
 			{
-				catalog.Install( status );
+				catalog.InstallRelease( selected, status.Description );
 				ImGui.CloseCurrentPopup();
 				open = false;
 				m_SelectedPackage = null;
+				m_SelectedRelease = null;
 			}
 
-			if( !string.IsNullOrWhiteSpace( release.HtmlUrl ) )
+			if( !string.IsNullOrWhiteSpace( selected.Release.HtmlUrl ) )
 			{
 				ImGui.SameLine();
 
 				if( ImGui.Button( "Open release" ) )
 				{
-					UrlLauncher.Open( m_App, release.HtmlUrl );
+					UrlLauncher.Open( m_App, selected.Release.HtmlUrl );
 				}
 			}
 
 			if( status.IsLauncher )
 			{
 				ImGui.PushStyleColor( ImGuiCol.Text, Theme.WarningColor );
-				ImGui.PushTextWrapPos( ImGui.GetCursorPosX() + 480 );
+				ImGui.PushTextWrapPos( ImGui.GetCursorPosX() + 560 );
 				ImGui.TextWrapped( "The launcher will close, replace its files, and reopen automatically." );
 				ImGui.PopTextWrapPos();
 				ImGui.PopStyleColor();
 			}
-		}
-		else
-		{
-			ImGui.PushStyleColor( ImGuiCol.Text, Theme.WarningColor );
-			ImGui.TextWrapped( "No release information has been fetched yet. Use \"Releases\" to check." );
-			ImGui.PopStyleColor();
 		}
 
 		ImGui.Separator();
@@ -317,6 +355,7 @@ internal sealed class PackagesPanel
 			open = false;
 			ImGui.CloseCurrentPopup();
 			m_SelectedPackage = null;
+			m_SelectedRelease = null;
 		}
 
 		ImGui.EndPopup();
@@ -324,6 +363,7 @@ internal sealed class PackagesPanel
 		if( !open )
 		{
 			m_SelectedPackage = null;
+			m_SelectedRelease = null;
 		}
 	}
 }

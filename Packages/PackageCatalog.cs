@@ -208,11 +208,6 @@ internal sealed class PackageCatalog
 
 	public void EnsureLoaded()
 	{
-		if( !m_Auth.IsSignedIn )
-		{
-			return;
-		}
-
 		CancellationTokenSource cancellation;
 
 		lock( m_Lock )
@@ -234,30 +229,20 @@ internal sealed class PackageCatalog
 	public void Refresh()
 	{
 		CancellationTokenSource? previousCancellation;
-		CancellationTokenSource? cancellation = null;
+		CancellationTokenSource cancellation;
 
 		lock( m_Lock )
 		{
 			previousCancellation = m_Cancellation;
-			m_Cancellation = null;
-			m_Loading = false;
+			cancellation = new CancellationTokenSource();
+			m_Cancellation = cancellation;
+			m_Loading = true;
 			m_Loaded = false;
 			m_Error = null;
-
-			if( m_Auth.IsSignedIn )
-			{
-				cancellation = new CancellationTokenSource();
-				m_Cancellation = cancellation;
-				m_Loading = true;
-			}
 		}
 
 		previousCancellation?.Cancel();
-
-		if( cancellation is not null )
-		{
-			_ = Task.Run( () => LoadAsync( cancellation ) );
-		}
+		_ = Task.Run( () => LoadAsync( cancellation ) );
 	}
 
 	public void Clear()
@@ -300,7 +285,6 @@ internal sealed class PackageCatalog
 			installed = m_Installed;
 		}
 
-		IReadOnlyList<GitHubRelease> releases = m_Releases.Releases;
 		List<PackageStatus> statuses = new List<PackageStatus>( definitions.Count );
 
 		foreach( PackageDefinition definition in definitions )
@@ -312,14 +296,14 @@ internal sealed class PackageCatalog
 				installed.TryGetValue( definition.Name, out installedVersion );
 			}
 
-			PackageRelease? latest = FindLatestRelease( definition.Name, releases );
+			IReadOnlyList<ReleaseEntry> releases = m_Releases.GetReleases( definition.Name );
 
 			statuses.Add( new PackageStatus(
 				definition.Name,
 				definition.Description,
 				installedVersion,
-				latest?.Version,
-				latest?.Release ) );
+				releases )
+			);
 		}
 
 		return statuses;
@@ -327,11 +311,14 @@ internal sealed class PackageCatalog
 
 	public void Install( PackageStatus status )
 	{
-		if( !m_Auth.IsSignedIn || status.LatestRelease is null || status.LatestVersion is null )
+		if( status.LatestEntry is not null )
 		{
-			return;
+			InstallRelease( status.LatestEntry, status.Description );
 		}
+	}
 
+	public void InstallRelease( ReleaseEntry entry, string? description = null )
+	{
 		CancellationTokenSource cancellation;
 		string gameDirectory;
 
@@ -342,7 +329,9 @@ internal sealed class PackageCatalog
 				return;
 			}
 
-			if( string.IsNullOrWhiteSpace( m_GameDirectory ) && !status.IsLauncher )
+			bool isLauncher = IsLauncher( entry.PackageName );
+
+			if( string.IsNullOrWhiteSpace( m_GameDirectory ) && !isLauncher )
 			{
 				m_InstallMessage = "Select the Half-Life folder before installing a package.";
 				m_InstallFailed = true;
@@ -353,12 +342,12 @@ internal sealed class PackageCatalog
 			cancellation = new CancellationTokenSource();
 			m_InstallCancellation = cancellation;
 			m_Installing = true;
-			m_InstallingPackage = status.Name;
+			m_InstallingPackage = entry.PackageName;
 			m_InstallMessage = null;
 			m_InstallFailed = false;
 		}
 
-		_ = Task.Run( () => InstallAsync( status, gameDirectory, cancellation ) );
+		_ = Task.Run( () => InstallAsync( entry, description, gameDirectory, cancellation ) );
 	}
 
 	private async Task LoadAsync( CancellationTokenSource cancellation )
@@ -380,7 +369,13 @@ internal sealed class PackageCatalog
 
 			if( hasManifest )
 			{
-				source = manifest!;
+				source = CreateDefaultManifest();
+				source.Merge( manifest!,
+					new JsonMergeSettings
+					{
+						MergeArrayHandling = MergeArrayHandling.Replace
+					}
+				);
 				sourceName = InstalledManifestPath;
 			}
 			else
@@ -388,7 +383,7 @@ internal sealed class PackageCatalog
 				(source, sourceName) = await ReadSourceManifestAsync( cancellation.Token );
 			}
 
-			JObject manifestRoot = (JObject)source.DeepClone();
+			JObject manifestRoot = hasManifest ? (JObject)manifest!.DeepClone() : (JObject)source.DeepClone();
 			List<PackageDefinition> definitions = new List<PackageDefinition>( source.Count );
 			Dictionary<string, int[]> installed = new Dictionary<string, int[]>( StringComparer.OrdinalIgnoreCase );
 
@@ -403,7 +398,7 @@ internal sealed class PackageCatalog
 
 				definitions.Add( new PackageDefinition( property.Name, package.Value<string>( "description" ), version ) );
 
-				if( hasManifest )
+				if( hasManifest && manifest!.ContainsKey( property.Name ) )
 				{
 					installed[property.Name] = version;
 				}
@@ -515,34 +510,58 @@ internal sealed class PackageCatalog
 	private async Task<(JObject Root, string Source)> ReadSourceManifestAsync( CancellationToken cancellationToken )
 	{
 		string? localPath = LocalPackageManifest.Find();
-		string json;
-		string source;
 
 		if( localPath is not null )
 		{
-			json = await File.ReadAllTextAsync( localPath, cancellationToken );
-			source = localPath;
+			string localJson = await File.ReadAllTextAsync( localPath, cancellationToken );
+			JObject localRoot = ParseManifest( localJson, localPath );
+
+			if( localRoot.Count > 0 )
+				return (localRoot, localPath);
 		}
-		else
+
+		if( m_Auth.IsSignedIn )
 		{
-			json = await m_Auth.Api.GetFileTextAsync(
-				GitHubRepositoryOptions.Owner,
-				GitHubRepositoryOptions.Name,
-				PackageManifestPath,
-				cancellationToken
-			);
+			try
+			{
+				string remoteJson = await m_Auth.Api.GetFileTextAsync(
+					GitHubRepositoryOptions.Owner,
+					GitHubRepositoryOptions.Name,
+					PackageManifestPath,
+					cancellationToken
+				);
 
-			source = $"{GitHubRepositoryOptions.FullName}/{PackageManifestPath}";
+				string source = $"{GitHubRepositoryOptions.FullName}/{PackageManifestPath}";
+				JObject remoteRoot = ParseManifest( remoteJson, source );
+
+				if( remoteRoot.Count > 0 )
+				{
+					return (remoteRoot, source);
+				}
+			}
+			catch( Exception error ) when( error is GitHubApiException or HttpRequestException or JsonException or IOException )
+			{
+				Enqueue( $"Could not read {PackageManifestPath} from {GitHubRepositoryOptions.FullName}; using the built-in package list. {error.Message}", LogLevel.Warning );
+			}
 		}
 
-		JObject root = ParseManifest( json, source );
+		return (CreateDefaultManifest(), "the built-in release catalog");
+	}
 
-		if( root.Count == 0 )
+	private static JObject CreateDefaultManifest()
+	{
+		JObject root = new JObject();
+
+		foreach( string packageName in ReleaseCatalogOptions.InstallablePackages )
 		{
-			throw new JsonException( $"{source} does not define any package objects." );
+			root[packageName] = new JObject
+			{
+				["description"] = ReleaseCatalogOptions.Description( packageName ),
+				["version"] = new JArray( 0, 0, 0 )
+			};
 		}
 
-		return (root, source);
+		return root;
 	}
 
 	private JObject? TryReadInstalledManifest( string? gameDirectory )
@@ -615,19 +634,17 @@ internal sealed class PackageCatalog
 		return version;
 	}
 
-	private async Task InstallAsync(
-		PackageStatus status,
-		string gameDirectory,
-		CancellationTokenSource cancellation )
+	private async Task InstallAsync( ReleaseEntry entry, string? description, string gameDirectory, CancellationTokenSource cancellation )
 	{
 		string? tempDirectory = null;
 		bool keepTempDirectory = false;
 
 		try
 		{
-			GitHubRelease release = status.LatestRelease!;
-			int[] version = status.LatestVersion!;
-			GitHubReleaseAsset? asset = SelectAsset( status.Name, PackageVersion.Format( version ), release );
+			GitHubRelease release = entry.Release;
+			int[] version = entry.Version;
+			string packageName = entry.PackageName;
+			GitHubReleaseAsset? asset = SelectAsset( packageName, PackageVersion.Format( version ), release );
 
 			if( asset?.Url is null )
 			{
@@ -656,9 +673,13 @@ internal sealed class PackageCatalog
 
 			string archivePath = Path.Join( tempDirectory, isZip ? "package.zip" : "package.tar.gz" );
 
+			// Public mirrors are downloaded anonymously through their browser URL.
+			// Internal releases need the authenticated API asset URL.
+			string downloadUrl = entry.IsInternal ? asset.Url : asset.BrowserDownloadUrl ?? asset.Url;
+
 			await using( FileStream destination = File.Create( archivePath ) )
 			{
-				await m_Auth.Api.DownloadAsync( asset.Url, destination, cancellation.Token );
+				await m_Auth.Api.DownloadAsync( downloadUrl, destination, entry.IsInternal, cancellation.Token );
 			}
 
 			string extractDirectory = Path.Join( tempDirectory, "extracted" );
@@ -675,7 +696,7 @@ internal sealed class PackageCatalog
 				TarFile.ExtractToDirectory( gzip, extractDirectory, true );
 			}
 
-			if( status.IsLauncher )
+			if( IsLauncher( packageName ) )
 			{
 				string? launcherSource = LauncherUpdater.FindLauncherDirectory( extractDirectory );
 
@@ -705,11 +726,9 @@ internal sealed class PackageCatalog
 
 			string modDestination = Path.Join( gameDirectory, "lp" );
 			CopyDirectory( modSource, modDestination );
-			RecordInstallation( status.Name, version, status.Description );
+			RecordInstallation( packageName, version, description );
 
-			SetInstallResult(
-				true,
-				$"Installed {status.Name} {PackageVersion.Format( version )} in {modDestination}." );
+			SetInstallResult( true, $"Installed {packageName} {PackageVersion.Format( version )} in {modDestination}." );
 		}
 		catch( OperationCanceledException ) when( cancellation.IsCancellationRequested )
 		{
@@ -717,7 +736,7 @@ internal sealed class PackageCatalog
 		}
 		catch( Exception error ) when( error is not OperationCanceledException )
 		{
-			SetInstallResult( false, $"Could not install {status.Name}: {error.Message}" );
+			SetInstallResult( false, $"Could not install {entry.PackageName}: {error.Message}" );
 		}
 		finally
 		{
@@ -999,37 +1018,6 @@ internal sealed class PackageCatalog
 		};
 	}
 
-	private static PackageRelease? FindLatestRelease( string packageName, IReadOnlyList<GitHubRelease> releases )
-	{
-		string prefix = $"{packageName}-";
-		PackageRelease? latest = null;
-
-		foreach( GitHubRelease release in releases )
-		{
-			if( release.Draft || release.Prerelease || string.IsNullOrWhiteSpace( release.TagName ) )
-			{
-				continue;
-			}
-
-			if( !release.TagName.StartsWith( prefix, StringComparison.OrdinalIgnoreCase ) )
-			{
-				continue;
-			}
-
-			if( !PackageVersion.TryParse( release.TagName[prefix.Length..], out int[] version ) )
-			{
-				continue;
-			}
-
-			if( latest is null || PackageVersion.Compare( version, latest.Version ) > 0 )
-			{
-				latest = new PackageRelease( version, release );
-			}
-		}
-
-		return latest;
-	}
-
 	private void Enqueue( string message, LogLevel level )
 	{
 		m_Messages.Enqueue( (message, level) );
@@ -1049,19 +1037,6 @@ internal sealed class PackageCatalog
 		public string? Description { get; }
 
 		public int[] Version { get; }
-	}
-
-	private sealed class PackageRelease
-	{
-		public PackageRelease( int[] version, GitHubRelease release )
-		{
-			Version = version;
-			Release = release;
-		}
-
-		public int[] Version { get; }
-
-		public GitHubRelease Release { get; }
 	}
 
 	private static class LocalPackageManifest

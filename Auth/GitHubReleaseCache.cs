@@ -31,17 +31,16 @@ using Launcher.Models;
 namespace Launcher.Auth;
 
 /// <summary>
-/// Persists the last successful release list so the launcher can show it
-/// immediately on the next start and only refresh on demand.
+/// Persists the last successful release list of every repository together with the ETag needed for conditional requests.
+/// This keeps the launcher usable offline and lets a refresh return "not modified" without downloading the whole release list again.
 /// </summary>
 internal sealed class GitHubReleaseCache
 {
-	private const int CurrentVersion = 1;
+	private const int CurrentVersion = 2;
 	private const string FolderName = "LimitlessPotentialLauncher";
 	private const string FileName = "github-releases.bin";
 
-	private static readonly byte[] Entropy =
-		Encoding.UTF8.GetBytes( "LimitlessPotentialLauncher.GitHubReleases.v1" );
+	private static readonly byte[] Entropy = Encoding.UTF8.GetBytes( "LimitlessPotentialLauncher.GitHubReleases.v2" );
 
 	private static readonly JsonSerializerOptions JsonOptions = new JsonSerializerOptions
 	{
@@ -59,13 +58,13 @@ internal sealed class GitHubReleaseCache
 		m_Path = Path.Join( directory, FileName );
 	}
 
-	public GitHubReleaseCacheEntry? Load( string repository )
+	public IReadOnlyDictionary<string, GitHubReleaseCacheEntry> LoadAll()
 	{
 		try
 		{
 			if( !File.Exists( m_Path ) )
 			{
-				return null;
+				return new Dictionary<string, GitHubReleaseCacheEntry>( StringComparer.OrdinalIgnoreCase );
 			}
 
 			byte[] data = File.ReadAllBytes( m_Path );
@@ -77,22 +76,30 @@ internal sealed class GitHubReleaseCache
 
 			CacheFile? file = JsonSerializer.Deserialize<CacheFile>( data, JsonOptions );
 
-			if( file is null ||
-				file.Version != CurrentVersion ||
-				!string.Equals( file.Repository, repository, StringComparison.OrdinalIgnoreCase ) )
+			if( file is null || file.Version != CurrentVersion || file.Sources is null )
 			{
-				return null;
+				return new Dictionary<string, GitHubReleaseCacheEntry>( StringComparer.OrdinalIgnoreCase );
 			}
 
-			return new GitHubReleaseCacheEntry( file.CheckedAt, file.Releases ?? Array.Empty<GitHubRelease>() );
+			Dictionary<string, GitHubReleaseCacheEntry> entries = new( StringComparer.OrdinalIgnoreCase );
+
+			foreach( ( string repository, CacheSource source ) in file.Sources )
+			{
+				if( string.IsNullOrWhiteSpace( repository ) || source is null )
+					continue;
+
+				entries[repository] = new GitHubReleaseCacheEntry( source.CheckedAt, source.ETag, source.LastModified, source.Releases ?? Array.Empty<GitHubRelease>() );
+			}
+
+			return entries;
 		}
 		catch( Exception error ) when( error is IOException or UnauthorizedAccessException or CryptographicException or JsonException or PlatformNotSupportedException )
 		{
-			return null;
+			return new Dictionary<string, GitHubReleaseCacheEntry>( StringComparer.OrdinalIgnoreCase );
 		}
 	}
 
-	public void Save( string repository, DateTimeOffset checkedAt, GitHubRelease[] releases )
+	public void SaveAll( IReadOnlyDictionary<string, GitHubReleaseCacheEntry> entries )
 	{
 		try
 		{
@@ -106,10 +113,19 @@ internal sealed class GitHubReleaseCache
 			CacheFile file = new CacheFile
 			{
 				Version = CurrentVersion,
-				Repository = repository,
-				CheckedAt = checkedAt,
-				Releases = releases
+				Sources = new Dictionary<string, CacheSource>( StringComparer.OrdinalIgnoreCase )
 			};
+
+			foreach( ( string repository, GitHubReleaseCacheEntry entry ) in entries )
+			{
+				file.Sources[repository] = new CacheSource
+				{
+					CheckedAt = entry.CheckedAt,
+					ETag = entry.ETag,
+					LastModified = entry.LastModified,
+					Releases = entry.Releases
+				};
+			}
 
 			byte[] data = JsonSerializer.SerializeToUtf8Bytes( file, JsonOptions );
 
@@ -155,11 +171,20 @@ internal sealed class GitHubReleaseCache
 		[JsonPropertyName( "version" )]
 		public int Version { get; set; }
 
-		[JsonPropertyName( "repository" )]
-		public string? Repository { get; set; }
+		[JsonPropertyName( "sources" )]
+		public Dictionary<string, CacheSource>? Sources { get; set; }
+	}
 
+	private sealed class CacheSource
+	{
 		[JsonPropertyName( "checked_at" )]
 		public DateTimeOffset CheckedAt { get; set; }
+
+		[JsonPropertyName( "etag" )]
+		public string? ETag { get; set; }
+
+		[JsonPropertyName( "last_modified" )]
+		public string? LastModified { get; set; }
 
 		[JsonPropertyName( "releases" )]
 		public GitHubRelease[]? Releases { get; set; }
@@ -168,13 +193,19 @@ internal sealed class GitHubReleaseCache
 
 internal sealed class GitHubReleaseCacheEntry
 {
-	public GitHubReleaseCacheEntry( DateTimeOffset checkedAt, GitHubRelease[] releases )
+	public GitHubReleaseCacheEntry( DateTimeOffset checkedAt, string? etag, string? lastModified, GitHubRelease[] releases )
 	{
 		CheckedAt = checkedAt;
+		ETag = etag;
+		LastModified = lastModified;
 		Releases = releases;
 	}
 
 	public DateTimeOffset CheckedAt { get; }
+
+	public string? ETag { get; }
+
+	public string? LastModified { get; }
 
 	public GitHubRelease[] Releases { get; }
 }

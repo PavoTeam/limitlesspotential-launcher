@@ -22,19 +22,24 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 **/
 
+using Launcher.Auth;
 using Launcher.Models;
 
 namespace Launcher.Packages;
 
 internal sealed class PackageStatus
 {
-	public PackageStatus( string name, string? description, int[]? installedVersion, int[]? latestVersion, GitHubRelease? latestRelease )
+	public PackageStatus( string name, string? description, int[]? installedVersion, IEnumerable<ReleaseEntry> releases )
 	{
 		Name = name;
 		Description = description;
 		InstalledVersion = installedVersion;
-		LatestVersion = latestVersion;
-		LatestRelease = latestRelease;
+		Releases = releases
+			.OrderByDescending( entry => entry.Version, VersionComparer.Instance )
+			.ThenBy( entry => entry.IsInternal )
+		.ToArray();
+
+		LatestEntry = Releases.FirstOrDefault( entry => !entry.IsPrerelease ) ?? Releases.FirstOrDefault();
 	}
 
 	public string Name { get; }
@@ -43,9 +48,13 @@ internal sealed class PackageStatus
 
 	public int[]? InstalledVersion { get; }
 
-	public int[]? LatestVersion { get; }
+	public IReadOnlyList<ReleaseEntry> Releases { get; }
 
-	public GitHubRelease? LatestRelease { get; }
+	public ReleaseEntry? LatestEntry { get; }
+
+	public int[]? LatestVersion => LatestEntry?.Version;
+
+	public GitHubRelease? LatestRelease => LatestEntry?.Release;
 
 	public bool IsInstalled => InstalledVersion is not null;
 
