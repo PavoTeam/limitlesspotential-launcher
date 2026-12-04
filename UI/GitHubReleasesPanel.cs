@@ -69,7 +69,7 @@ internal sealed class GitHubReleasesPanel
 
 		if( catalog.IsLoading )
 		{
-			ImGui.TextDisabled( "Checking..." );
+			TextWrappedDisabled( "Checking..." );
 		}
 		else if( catalog.Loaded )
 		{
@@ -85,14 +85,14 @@ internal sealed class GitHubReleasesPanel
 				status += $" · last checked {lastChecked:HH:mm:ss}";
 			}
 
-			ImGui.TextDisabled( status );
+			TextWrappedDisabled( status );
 		}
 		else
 		{
-			ImGui.TextDisabled( "Public releases are available without signing in." );
+			TextWrappedDisabled( "Public releases are available without signing in." );
 		}
 
-		ImGui.BeginChild( "##githubReleaseList", new Vector2( 0, Math.Clamp( ImGui.GetContentRegionAvail().Y * 0.45f, 160f, 260f ) ), true );
+		ImGui.BeginChild( "##githubReleaseList", new Vector2( 0, Math.Clamp( ImGui.GetContentRegionAvail().Y * 0.45f, 160f, 260f ) ), true, ImGuiWindowFlags.HorizontalScrollbar );
 
 		IReadOnlyList<ReleaseRepositoryStatus> statuses = catalog.GetRepositoryStatuses();
 
@@ -147,38 +147,33 @@ internal sealed class GitHubReleasesPanel
 	private void DrawRepository( ReleaseRepositoryStatus status )
 	{
 		string label = $"{status.Repository.FullName} · {( status.Repository.IsInternal ? "internal" : "public" )}";
-		ImGui.TextDisabled( label );
+		TextWrappedDisabled( label );
 
 		if( status.IsLoading )
 		{
-			ImGui.SameLine();
-			ImGui.TextDisabled( "checking..." );
+			TextWrappedDisabled( "  checking..." );
 			return;
 		}
 
 		if( status.AccessDenied )
 		{
-			ImGui.SameLine();
-			ImGui.TextColored( Theme.WarningColor, "no read access" );
+			TextWrappedColored( "  no read access", Theme.WarningColor );
 			return;
 		}
 
 		if( status.Error is { } error )
 		{
-			ImGui.SameLine();
-			ImGui.TextColored( Theme.ErrorColor, error );
+			TextWrappedColored( $"  {error}", Theme.ErrorColor );
 			return;
 		}
 
 		if( status.Releases.Count == 0 )
 		{
-			ImGui.SameLine();
-			ImGui.TextDisabled( status.Loaded ? "no releases" : "not checked" );
+			TextWrappedDisabled( status.Loaded ? "  no releases" : "  not checked" );
 			return;
 		}
 
-		ImGui.SameLine();
-		ImGui.TextDisabled( $"{status.Releases.Count} release(s)" );
+		TextWrappedDisabled( $"  {status.Releases.Count} release(s)" );
 
 		foreach( ReleaseEntry entry in status.Releases )
 		{
@@ -192,46 +187,66 @@ internal sealed class GitHubReleasesPanel
 			? $"{entry.PackageName} {entry.VersionText}"
 			: $"{entry.PackageName} {entry.VersionText} — {entry.Release.Name}";
 
-		ImGui.TextUnformatted( title );
-		ImGui.SameLine();
-		ImGui.TextDisabled( $"({entry.TagText})" );
+		ImGui.TextWrapped( title );
+
+		string metadata = $"({entry.TagText})";
 
 		if( entry.IsPrerelease )
 		{
-			ImGui.SameLine();
-			ImGui.TextColored( Theme.WarningColor, "[pre-release]" );
+			metadata += "  [pre-release]";
 		}
 
 		if( entry.Release.PublishedAt is { } publishedAt )
 		{
-			ImGui.SameLine();
-			ImGui.TextDisabled( publishedAt.ToLocalTime().ToString( "yyyy-MM-dd" ) );
+			metadata += $"  {publishedAt.ToLocalTime():yyyy-MM-dd}";
 		}
 
-		if( ReleaseCatalogOptions.IsInstallable( entry.PackageName ) )
-		{
-			ImGui.SameLine();
+		TextWrappedDisabled( metadata );
 
+		bool installable = ReleaseCatalogOptions.IsInstallable( entry.PackageName );
+		string? releaseUrl = entry.Release.HtmlUrl;
+
+		if( installable )
+		{
 			if( ImGui.SmallButton( $"Install##install{entry.Repository.Name}{entry.TagText}" ) )
 			{
 				m_App.Packages.InstallRelease( entry, ReleaseCatalogOptions.Description( entry.PackageName ) );
 			}
 		}
 
-		if( !string.IsNullOrWhiteSpace( entry.Release.HtmlUrl ) )
+		if( !string.IsNullOrWhiteSpace( releaseUrl ) )
 		{
-			ImGui.SameLine();
+			if( installable )
+			{
+				ImGui.SameLine();
+			}
 
 			if( ImGui.SmallButton( $"Open##open{entry.Repository.Name}{entry.TagText}" ) )
 			{
-				UrlLauncher.Open( m_App, entry.Release.HtmlUrl );
+				UrlLauncher.Open( m_App, releaseUrl );
 			}
 		}
 
 		foreach( GitHubReleaseAsset asset in entry.Release.Assets )
 		{
-			ImGui.TextDisabled( $"  - {asset.Name ?? "(unnamed asset)"} ({FormatSize( asset.Size )})" );
+			TextWrappedDisabled( $"  - {asset.Name ?? "(unnamed asset)"} ({FormatSize( asset.Size )})" );
 		}
+
+		ImGui.Spacing();
+	}
+
+	private static void TextWrappedDisabled( string text )
+	{
+		ImGui.PushStyleColor( ImGuiCol.Text, ImGui.GetStyle().Colors[(int)ImGuiCol.TextDisabled] );
+		ImGui.TextWrapped( text );
+		ImGui.PopStyleColor();
+	}
+
+	private static void TextWrappedColored( string text, Vector4 color )
+	{
+		ImGui.PushStyleColor( ImGuiCol.Text, color );
+		ImGui.TextWrapped( text );
+		ImGui.PopStyleColor();
 	}
 
 	private static string FormatSize( long bytes )
