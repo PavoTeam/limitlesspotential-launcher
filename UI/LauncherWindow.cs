@@ -80,7 +80,6 @@ internal sealed class LauncherWindow
 		ImGui.Separator();
 
 		m_GitHubLoginPanel.Draw();
-		m_GitHubReleasesPanel.Draw();
 
 		ImGui.Separator();
 
@@ -164,7 +163,9 @@ internal sealed class LauncherWindow
 
 		ImGui.SameLine();
 
-		ImGui.BeginChild( "##launcherPackages", new Vector2( 0, 0 ), true );
+		ImGui.BeginChild( "##launcherSidebar", new Vector2( 0, 0 ), true );
+		m_GitHubReleasesPanel.Draw();
+		ImGui.Separator();
 		m_PackagesPanel.Draw();
 		ImGui.EndChild();
 

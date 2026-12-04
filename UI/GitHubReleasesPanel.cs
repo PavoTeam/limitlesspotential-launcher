@@ -45,46 +45,54 @@ internal sealed class GitHubReleasesPanel
 		ImGui.TextUnformatted( "Release catalog" );
 		ImGui.SameLine();
 
-		if( ImGui.Button( "Check for new releases##githubReleases" ) )
+		if( ImGui.SmallButton( "Check##githubReleases" ) )
 		{
 			catalog.Refresh();
 		}
 
+		if( ImGui.IsItemHovered() )
+		{
+			ImGui.SetTooltip( "Check all release repositories for new releases." );
+		}
+
 		ImGui.SameLine();
 
-		if( ImGui.Button( "Open game repository##githubReleases" ) )
+		if( ImGui.SmallButton( "Open##githubReleases" ) )
 		{
 			UrlLauncher.Open( m_App, ReleaseCatalogOptions.Game.HtmlUrl );
 		}
 
+		if( ImGui.IsItemHovered() )
+		{
+			ImGui.SetTooltip( $"Open {ReleaseCatalogOptions.Game.HtmlUrl} in the browser." );
+		}
+
 		if( catalog.IsLoading )
 		{
-			ImGui.SameLine();
 			ImGui.TextDisabled( "Checking..." );
 		}
 		else if( catalog.Loaded )
 		{
-			ImGui.SameLine();
-			ImGui.TextDisabled( $"{catalog.Releases.Count} release(s)" );
+			string status = $"{catalog.Releases.Count} release(s)";
 
 			if( catalog.FromCache )
 			{
-				ImGui.SameLine();
-				ImGui.TextColored( Theme.WarningColor, "· cached" );
+				status += " · cached";
 			}
 
 			if( catalog.LastChecked is { } lastChecked )
 			{
-				ImGui.SameLine();
-				ImGui.TextDisabled( $"· last checked {lastChecked:HH:mm:ss}" );
+				status += $" · last checked {lastChecked:HH:mm:ss}";
 			}
+
+			ImGui.TextDisabled( status );
 		}
 		else
 		{
 			ImGui.TextDisabled( "Public releases are available without signing in." );
 		}
 
-		ImGui.BeginChild( "##githubReleaseList", new Vector2( 0, 260 ), true );
+		ImGui.BeginChild( "##githubReleaseList", new Vector2( 0, Math.Clamp( ImGui.GetContentRegionAvail().Y * 0.45f, 160f, 260f ) ), true );
 
 		IReadOnlyList<ReleaseRepositoryStatus> statuses = catalog.GetRepositoryStatuses();
 
