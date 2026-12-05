@@ -726,6 +726,35 @@ internal sealed class PackageCatalog
 
 			string modDestination = Path.Join( gameDirectory, "lp" );
 			CopyDirectory( modSource, modDestination );
+
+			if( string.Equals( packageName, "game", StringComparison.OrdinalIgnoreCase ) )
+			{
+				GitHubReleaseAsset? assetsAsset = FindAssetsZipAsset( release );
+
+				if (assetsAsset?.Url is not null)
+				{
+					try
+					{
+						string assetsDownloadUrl = entry.IsInternal ? assetsAsset.Url : assetsAsset.BrowserDownloadUrl ?? assetsAsset.Url;
+						string assetsPath = Path.Join(tempDirectory!, "assets.zip");
+						await using (FileStream assetsDest = File.Create(assetsPath))
+						{
+							await m_Auth.Api.DownloadAsync(assetsDownloadUrl, assetsDest, entry.IsInternal, cancellation.Token);
+						}
+						ZipFile.ExtractToDirectory(assetsPath, modDestination, true);
+						Enqueue("Installed assets.zip alongside game binaries.", LogLevel.Success);
+					}
+					catch (Exception assetsError) when (assetsError is not OperationCanceledException)
+					{
+						Enqueue($"Could not install assets.zip: {assetsError.Message}", LogLevel.Warning);
+					}
+				}
+				else
+				{
+					Enqueue("No assets.zip found in this release; skipping assets install.", LogLevel.Warning);
+				}
+			}
+
 			RecordInstallation( packageName, version, description );
 
 			SetInstallResult( true, $"Installed {packageName} {PackageVersion.Format( version )} in {modDestination}." );
@@ -887,6 +916,7 @@ internal sealed class PackageCatalog
 	private static GitHubReleaseAsset? SelectAsset( string packageName, string version, GitHubRelease release )
 	{
 		bool isLauncher = string.Equals( packageName, LauncherPackageName, StringComparison.OrdinalIgnoreCase );
+		bool isGame = string.Equals( packageName, "game", StringComparison.OrdinalIgnoreCase );
 		string extension = isLauncher || OperatingSystem.IsWindows() ? ".zip" : ".tar.gz";
 		string platform = OperatingSystem.IsWindows() ? "win" : "linux";
 		GitHubReleaseAsset? platformFallback = null;
@@ -904,6 +934,13 @@ internal sealed class PackageCatalog
 			if( !name.EndsWith( extension, StringComparison.Ordinal ) )
 			{
 				continue;
+			}
+
+			if( isGame )
+			{
+				// For game package, pick platform package asset (exclude assets.zip)
+				if( name == "assets.zip" )
+					continue;
 			}
 
 			bool platformMatches = name.Contains( platform, StringComparison.Ordinal );
@@ -929,6 +966,20 @@ internal sealed class PackageCatalog
 		}
 
 		return versionFallback ?? platformFallback;
+	}
+
+	private static GitHubReleaseAsset? FindAssetsZipAsset( GitHubRelease release )
+	{
+		foreach( GitHubReleaseAsset asset in release.Assets )
+		{
+			if( string.IsNullOrWhiteSpace( asset.Name ) || string.IsNullOrWhiteSpace( asset.Url ) )
+				continue;
+
+			if( string.Equals( asset.Name, "assets.zip", StringComparison.OrdinalIgnoreCase ) )
+				return asset;
+		}
+
+		return null;
 	}
 
 	private static string? FindModDirectory( string root )
