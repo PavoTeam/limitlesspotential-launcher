@@ -389,19 +389,18 @@ internal sealed class PackageCatalog
 
 			foreach( JProperty property in source.Properties() )
 			{
+				if( property.Name == "$schema" )
+					continue;
+
 				if( property.Value is not JObject package )
-				{
 					throw new JsonException( $"{sourceName}: \"{property.Name}\" must be a JSON object." );
-				}
 
 				int[] version = ReadVersion( property.Name, package, sourceName );
 
 				definitions.Add( new PackageDefinition( property.Name, package.Value<string>( "description" ), version ) );
 
 				if( hasManifest && manifest!.ContainsKey( property.Name ) )
-				{
 					installed[property.Name] = version;
-				}
 			}
 
 			if( definitions.Count == 0 )
