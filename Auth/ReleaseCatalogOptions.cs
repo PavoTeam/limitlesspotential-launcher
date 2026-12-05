@@ -39,15 +39,9 @@ internal static class ReleaseCatalogOptions
 	public const string GamePackage = "game";
 	public const string LauncherPackage = "launcher";
 	public const string EditorPackage = "editor";
-	public const string UtilsPackage = "utils";
 	public const string UnifiedPackage = "unified";
 
-	public static readonly ReleaseRepository Game = new ReleaseRepository(
-		"PavoTeam",
-		"limitlesspotential",
-		ReleaseChannel.Public,
-		GamePackage
-	);
+	public static readonly ReleaseRepository Game = new ReleaseRepository( "PavoTeam", "limitlesspotential", ReleaseChannel.Public, GamePackage );
 
 	public static readonly ReleaseRepository Launcher = new ReleaseRepository(
 		"PavoTeam",
@@ -61,14 +55,7 @@ internal static class ReleaseCatalogOptions
 		"limitlesspotential-editor",
 		ReleaseChannel.Public,
 		EditorPackage
-		);
-
-	public static readonly ReleaseRepository Utils = new ReleaseRepository(
-		"PavoTeam",
-		"limitlesspotential-utils",
-		ReleaseChannel.Public,
-		UtilsPackage
-		);
+	);
 
 	public static readonly ReleaseRepository Unified = new ReleaseRepository(
 		"PavoTeam",
@@ -84,7 +71,6 @@ internal static class ReleaseCatalogOptions
 		GamePackage,
 		LauncherPackage,
 		EditorPackage,
-		UtilsPackage,
 		UnifiedPackage
 	);
 
@@ -93,7 +79,6 @@ internal static class ReleaseCatalogOptions
 		Game,
 		Launcher,
 		Editor,
-		Utils,
 		Unified,
 		Internal
 	};
@@ -109,7 +94,6 @@ internal static class ReleaseCatalogOptions
 		GamePackage,
 		LauncherPackage,
 		EditorPackage,
-		UtilsPackage,
 		UnifiedPackage
 	};
 
@@ -130,7 +114,6 @@ internal static class ReleaseCatalogOptions
 			GamePackage => "Game server and client libraries.",
 			LauncherPackage => "Launcher; ImGui interface for user-friendly introduction to our CLI tooling and game version control.",
 			EditorPackage => "HammerTime level editor.",
-			UtilsPackage => "Shared utilities and semantic version helpers.",
 			UnifiedPackage => "Unified SDK command line tools.",
 			_ => null
 		};

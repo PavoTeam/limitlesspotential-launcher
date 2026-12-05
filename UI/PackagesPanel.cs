@@ -100,9 +100,7 @@ internal sealed class PackagesPanel
 		}
 		else if( catalog.InstallMessage is { } installMessage )
 		{
-			ImGui.PushStyleColor(
-				ImGuiCol.Text,
-				catalog.InstallFailed ? Theme.ErrorColor : Theme.SuccessColor );
+			ImGui.PushStyleColor( ImGuiCol.Text, catalog.InstallFailed ? Theme.ErrorColor : Theme.SuccessColor );
 			ImGui.TextWrapped( installMessage );
 			ImGui.PopStyleColor();
 		}

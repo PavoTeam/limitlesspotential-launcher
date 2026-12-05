@@ -104,15 +104,7 @@ internal sealed class ReleaseEntry
 /// </summary>
 internal sealed class ReleaseRepositoryStatus
 {
-	public ReleaseRepositoryStatus(
-		ReleaseRepository repository,
-		IReadOnlyList<ReleaseEntry> releases,
-		bool isLoading,
-		bool loaded,
-		bool fromCache,
-		bool accessDenied,
-		string? error,
-		DateTimeOffset? lastChecked )
+	public ReleaseRepositoryStatus( ReleaseRepository repository, IReadOnlyList<ReleaseEntry> releases, bool isLoading, bool loaded, bool fromCache, bool accessDenied, string? error, DateTimeOffset? lastChecked )
 	{
 		Repository = repository;
 		Releases = releases;
