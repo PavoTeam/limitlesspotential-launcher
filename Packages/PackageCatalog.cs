@@ -717,15 +717,19 @@ internal sealed class PackageCatalog
 				return;
 			}
 
+			string modDestination = Path.Join( gameDirectory, "lp" );
+			Directory.CreateDirectory( modDestination );
+
 			string? modSource = FindModDirectory( extractDirectory );
 
-			if( modSource is null )
+			if( modSource is not null )
 			{
-				throw new InvalidOperationException( "The release asset does not contain an lp folder." );
+				CopyDirectory( modSource, modDestination );
 			}
-
-			string modDestination = Path.Join( gameDirectory, "lp" );
-			CopyDirectory( modSource, modDestination );
+			else
+			{
+				CopyDirectory( extractDirectory, modDestination );
+			}
 
 			if( string.Equals( packageName, "game", StringComparison.OrdinalIgnoreCase ) )
 			{
@@ -742,7 +746,7 @@ internal sealed class PackageCatalog
 							await m_Auth.Api.DownloadAsync(assetsDownloadUrl, assetsDest, entry.IsInternal, cancellation.Token);
 						}
 						ZipFile.ExtractToDirectory(assetsPath, modDestination, true);
-						Enqueue("Installed assets.zip alongside game binaries.", LogLevel.Success);
+						Enqueue("Installed assets.zip alongside game binaries (includes base assets like liblist.gam).", LogLevel.Success);
 					}
 					catch (Exception assetsError) when (assetsError is not OperationCanceledException)
 					{
@@ -987,13 +991,11 @@ internal sealed class PackageCatalog
 		foreach( string directory in Directory.EnumerateDirectories( root, "*", SearchOption.AllDirectories ) )
 		{
 			if( !string.Equals( Path.GetFileName( directory ), "lp", StringComparison.OrdinalIgnoreCase ) )
-			{
 				continue;
-			}
 
-			if( File.Exists( Path.Join( directory, "liblist.gam" ) ) ||
-				Directory.Exists( Path.Join( directory, "cl_dlls" ) ) ||
-				Directory.Exists( Path.Join( directory, "dlls" ) ) )
+			if( File.Exists( Path.Join( directory, "liblist.gam" ) )
+			|| Directory.Exists( Path.Join( directory, "cl_dlls" ) )
+			|| Directory.Exists( Path.Join( directory, "dlls" ) ) )
 			{
 				return directory;
 			}
