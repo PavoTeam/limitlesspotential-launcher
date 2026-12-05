@@ -143,8 +143,13 @@ internal sealed class LauncherWindow
 
 		if( launchClicked )
 		{
-			m_App.StatusIsError = !GameLauncher.TryLaunch( m_App.HalfLifeDirectory, m_App.Log, out string statusMessage );
+			m_App.StatusIsError = !GameLauncher.TryLaunch( m_App.HalfLifeDirectory, m_App.Log, out string statusMessage, out System.Diagnostics.Process? gameProcess );
 			m_App.StatusMessage = statusMessage;
+
+			if( !m_App.StatusIsError && gameProcess is not null )
+			{
+				m_App.PendingGameProcess = gameProcess;
+			}
 		}
 
 		ImGui.SameLine();

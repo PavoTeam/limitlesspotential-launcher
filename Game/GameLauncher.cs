@@ -29,8 +29,10 @@ namespace Launcher.Game;
 
 internal static class GameLauncher
 {
-	public static bool TryLaunch( string? halfLifeDirectory, LauncherLog log, out string statusMessage )
+	public static bool TryLaunch( string? halfLifeDirectory, LauncherLog log, out string statusMessage, out Process? gameProcess )
 	{
+		gameProcess = null;
+
 		if( string.IsNullOrWhiteSpace( halfLifeDirectory ) )
 		{
 			statusMessage = "Select the Half-Life directory first.";
@@ -51,13 +53,14 @@ internal static class GameLauncher
 
 		try
 		{
-			Process? gameProcess = Process.Start(
+			gameProcess = Process.Start(
 				new ProcessStartInfo
 				{
 					FileName = executablePath,
 					WorkingDirectory = halfLifeDirectory,
 					UseShellExecute = false
-				} );
+				}
+			);
 
 			if( gameProcess is null )
 			{
@@ -66,13 +69,14 @@ internal static class GameLauncher
 				return false;
 			}
 
-			gameProcess.Dispose();
 			statusMessage = "Half-Life launched.";
 			log.Add( statusMessage, LogLevel.Success );
 			return true;
 		}
 		catch( Exception error ) when( error is IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception )
 		{
+			gameProcess?.Dispose();
+			gameProcess = null;
 			statusMessage = error.Message;
 			log.Add( $"Failed to launch Half-Life: {error.Message}", LogLevel.Error );
 			return false;

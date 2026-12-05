@@ -99,6 +99,8 @@ internal static class Program
 		Stopwatch stopwatch = Stopwatch.StartNew();
 		TimeSpan previousFrameTime = stopwatch.Elapsed;
 
+		System.Diagnostics.Process? monitoredGameProcess = null;
+
 		while( window.Exists )
 		{
 			InputSnapshot input = window.PumpEvents();
@@ -113,6 +115,49 @@ internal static class Program
 
 			imguiRenderer.Update( deltaSeconds, input );
 			app.Draw();
+
+			if( app.PendingGameProcess is not null )
+			{
+				monitoredGameProcess = app.PendingGameProcess;
+				app.PendingGameProcess = null;
+				app.Log.Add( "Minimizing launcher while game is running." );
+
+				try
+				{
+					window.WindowState = WindowState.Minimized;
+				}
+				catch (Exception ex)
+				{
+					app.Log.Add($"Could not minimize launcher window: {ex.Message}", Diagnostics.LogLevel.Warning);
+				}
+			}
+
+			if( monitoredGameProcess is not null )
+			{
+				try
+				{
+					if( monitoredGameProcess.HasExited )
+					{
+						app.Log.Add( "Game exited; restoring launcher window.", Diagnostics.LogLevel.Success );
+						monitoredGameProcess.Dispose();
+						monitoredGameProcess = null;
+
+						try
+						{
+							window.WindowState = WindowState.Maximized;
+						}
+						catch (Exception ex)
+						{
+							app.Log.Add($"Could not restore launcher window: {ex.Message}", Diagnostics.LogLevel.Warning);
+						}
+					}
+				}
+				catch( Exception )
+				{
+					monitoredGameProcess?.Dispose();
+					monitoredGameProcess = null;
+				}
+			}
 
 			if( app.ExitRequested )
 			{

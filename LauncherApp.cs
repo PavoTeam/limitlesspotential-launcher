@@ -65,6 +65,8 @@ internal sealed class LauncherApp
 
 	public bool ExitRequested { get; private set; }
 
+	public System.Diagnostics.Process? PendingGameProcess { get; set; }
+
 	public void Draw()
 	{
 		GitHub.DrainMessages( Log );
