@@ -151,4 +151,14 @@ internal sealed class LauncherApp
 			Log.Add( "Half-Life was not auto-detected. Select the game folder manually.", LogLevel.Warning );
 		}
 	}
+
+	public void SuspendForGameRun()
+	{
+		Packages.SuspendForGame();
+	}
+
+	public void ResumeFromGameRun()
+	{
+		Packages.ResumeAfterGame();
+	}
 }
