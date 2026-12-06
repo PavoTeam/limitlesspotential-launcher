@@ -48,7 +48,7 @@ internal sealed class PackagesPanel
 	{
 		PackageCatalog catalog = m_App.Packages;
 
-		ImGui.TextUnformatted( "Packages" );
+		TextUtil.SelectableText( "Packages" );
 		ImGui.SameLine();
 
 		if( ImGui.SmallButton( "Refresh##packages" ) )
@@ -73,7 +73,7 @@ internal sealed class PackagesPanel
 		}
 		else if( catalog.Error is { } error )
 		{
-			ImGui.TextWrapped( error );
+			TextUtil.SelectableTextWrapped( error );
 		}
 		else if( !catalog.Loaded )
 		{
@@ -96,12 +96,12 @@ internal sealed class PackagesPanel
 
 		if( catalog.IsInstalling )
 		{
-			ImGui.TextColored( Theme.WarningColor, $"Installing {catalog.InstallingPackage ?? "package"}..." );
+			TextUtil.SelectableTextColored( $"Installing {catalog.InstallingPackage ?? "package"}...", Theme.WarningColor );
 		}
 		else if( catalog.InstallMessage is { } installMessage )
 		{
 			ImGui.PushStyleColor( ImGuiCol.Text, catalog.InstallFailed ? Theme.ErrorColor : Theme.SuccessColor );
-			ImGui.TextWrapped( installMessage );
+			TextUtil.SelectableTextWrapped( installMessage );
 			ImGui.PopStyleColor();
 		}
 

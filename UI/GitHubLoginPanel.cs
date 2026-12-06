@@ -67,7 +67,7 @@ internal sealed class GitHubLoginPanel
 
 		ImGui.TextUnformatted( "GitHub" );
 		ImGui.SameLine();
-		ImGui.TextColored( Theme.SuccessColor, $"Signed in as {label}." );
+		TextUtil.SelectableTextColored( $"Signed in as {label}.", Theme.SuccessColor );
 		ImGui.SameLine();
 
 		if( ImGui.Button( "Open profile##github" ) )
@@ -103,13 +103,13 @@ internal sealed class GitHubLoginPanel
 
 		ImGui.TextUnformatted( "GitHub" );
 		ImGui.SameLine();
-		ImGui.TextUnformatted( auth.Status ?? "Waiting for GitHub authorization..." );
+		TextUtil.SelectableText( auth.Status ?? "Waiting for GitHub authorization..." );
 
 		if( userCode is not null )
 		{
-			ImGui.TextUnformatted( "Paste this code on GitHub (already copied):" );
+			TextUtil.SelectableText( "Paste this code on GitHub (already copied):" );
 			ImGui.SameLine();
-			ImGui.TextColored( Theme.WarningColor, userCode );
+			TextUtil.SelectableTextColored( userCode, Theme.WarningColor );
 			ImGui.SameLine();
 
 			if( ImGui.Button( "Copy code##github" ) )
@@ -139,7 +139,7 @@ internal sealed class GitHubLoginPanel
 
 	private void DrawSignedOut( GitHubAuth auth )
 	{
-		ImGui.TextUnformatted( "GitHub" );
+		TextUtil.SelectableText( "GitHub" );
 		ImGui.SameLine();
 
 		if( ImGui.Button( "Log in with GitHub##github" ) )
@@ -149,7 +149,7 @@ internal sealed class GitHubLoginPanel
 
 		if( auth.Error is not null )
 		{
-			ImGui.TextColored( Theme.ErrorColor, auth.Error );
+			TextUtil.SelectableTextColored( auth.Error, Theme.ErrorColor );
 		}
 	}
 }

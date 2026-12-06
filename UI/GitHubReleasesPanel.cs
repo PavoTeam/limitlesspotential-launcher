@@ -237,16 +237,12 @@ internal sealed class GitHubReleasesPanel
 
 	private static void TextWrappedDisabled( string text )
 	{
-		ImGui.PushStyleColor( ImGuiCol.Text, ImGui.GetStyle().Colors[(int)ImGuiCol.TextDisabled] );
-		ImGui.TextWrapped( text );
-		ImGui.PopStyleColor();
+		TextUtil.SelectableTextWrapped( text );
 	}
 
 	private static void TextWrappedColored( string text, Vector4 color )
 	{
-		ImGui.PushStyleColor( ImGuiCol.Text, color );
-		ImGui.TextWrapped( text );
-		ImGui.PopStyleColor();
+		TextUtil.SelectableTextWrappedColored( text, color );
 	}
 
 	private static string FormatSize( long bytes )

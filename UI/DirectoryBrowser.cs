@@ -81,7 +81,7 @@ internal sealed class DirectoryBrowser
 			return;
 		}
 
-		ImGui.TextUnformatted( "Current folder (type a path and press Enter):" );
+		TextUtil.SelectableText( "Current folder (type a path and press Enter):" );
 		ImGui.SetNextItemWidth( -1 );
 
 		string browserPath = m_Path;
@@ -123,7 +123,7 @@ internal sealed class DirectoryBrowser
 
 		if( m_Error is not null )
 		{
-			ImGui.TextColored( Theme.ErrorColor, m_Error );
+			TextUtil.SelectableTextColored( m_Error, Theme.ErrorColor );
 		}
 
 		if( ImGui.Button( "Up" ) )

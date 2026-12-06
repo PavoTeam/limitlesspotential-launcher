@@ -74,8 +74,7 @@ internal sealed class LauncherWindow
 
 		ImGui.BeginChild( "##launcherMain", new Vector2( mainWidth, 0 ) );
 
-		ImGui.TextUnformatted( $"Game version: <Unimplemented>" );
-		ImGui.TextUnformatted( $"Launcher version: {g_ProjectInfo.Version}" );
+		TextUtil.SelectableText( $"Launcher version: {g_ProjectInfo.Version}" );
 
 		ImGui.Separator();
 
@@ -122,7 +121,7 @@ internal sealed class LauncherWindow
 
 		if( !directoryValid )
 		{
-			ImGui.TextColored( Theme.WarningColor, $"No {string.Join( " or ", GameLocator.Executables )} was found in this directory." );
+			TextUtil.SelectableTextColored( $"No {string.Join( " or ", GameLocator.Executables )} was found in this directory.", Theme.WarningColor );
 		}
 
 		ImGui.Spacing();
@@ -161,7 +160,7 @@ internal sealed class LauncherWindow
 		if( m_App.StatusMessage is not null )
 		{
 			ImGui.Spacing();
-			ImGui.TextColored( m_App.StatusIsError ? Theme.ErrorColor : Theme.SuccessColor, m_App.StatusIsError ? $"Error: {m_App.StatusMessage}" : m_App.StatusMessage );
+			TextUtil.SelectableTextColored( m_App.StatusIsError ? $"Error: {m_App.StatusMessage}" : m_App.StatusMessage, m_App.StatusIsError ? Theme.ErrorColor : Theme.SuccessColor );
 		}
 
 		ImGui.EndChild();

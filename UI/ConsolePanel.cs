@@ -31,6 +31,8 @@ namespace Launcher.UI;
 internal sealed class ConsolePanel
 {
 	private readonly LauncherLog m_Log;
+	private bool m_AutoScroll = true;
+	private string? m_LastAppendedEntryId;
 
 	public ConsolePanel( LauncherLog log )
 	{
@@ -39,34 +41,53 @@ internal sealed class ConsolePanel
 
 	public void Draw( float height )
 	{
-		ImGui.BeginChild( "##console", new Vector2( 0, height ), true );
+		ImGui.Separator();
 
-		ImGui.TextUnformatted( "Console" );
+		ImGui.BeginChild( "##consolePanel", new Vector2( 0, height ), true );
+
+		TextUtil.SelectableText( "Console" );
 		ImGui.SameLine();
-
 		if( ImGui.Button( "Clear" ) )
 		{
 			m_Log.Clear();
-			m_Log.Add( "Console cleared." );
+			m_LastAppendedEntryId = null;
 		}
 
 		ImGui.SameLine();
-		ImGui.TextDisabled( $"{m_Log.Count} entries" );
+		ImGui.Checkbox( "Auto-scroll", ref m_AutoScroll );
 
-		ImGui.BeginChild( "##consoleScroll", new Vector2( 0, ImGui.GetContentRegionAvail().Y ), false, ImGuiWindowFlags.HorizontalScrollbar );
+		ImGui.Separator();
 
-		bool wasAtBottom = ImGui.GetScrollY() >= ImGui.GetScrollMaxY() - 1.0f;
+		ImGui.BeginChild( "##consoleLog", new Vector2( 0, 0 ) );
 
 		foreach( LogEntry entry in m_Log.Entries )
 		{
-			ImGui.PushStyleColor( ImGuiCol.Text, Theme.GetLogColor( entry.Level ) );
-			ImGui.TextUnformatted( $"[{entry.Time:HH:mm:ss}] {entry.Message}" );
-			ImGui.PopStyleColor();
+			string line = $"[{entry.Time:HH:mm:ss}] {entry.Message}";
+
+			if( entry.Level == LogLevel.Success )
+			{
+				TextUtil.SelectableTextColored( line, Theme.SuccessColor );
+			}
+			else if( entry.Level == LogLevel.Warning )
+			{
+				TextUtil.SelectableTextColored( line, Theme.WarningColor );
+			}
+			else if( entry.Level == LogLevel.Error )
+			{
+				TextUtil.SelectableTextColored( line, Theme.ErrorColor );
+			}
+			else
+			{
+				TextUtil.SelectableText( line );
+			}
 		}
 
-		if( wasAtBottom )
+		bool shouldScroll = m_AutoScroll && m_LastAppendedEntryId != m_Log.LastEntryId;
+
+		if( shouldScroll )
 		{
 			ImGui.SetScrollHereY( 1.0f );
+			m_LastAppendedEntryId = m_Log.LastEntryId;
 		}
 
 		ImGui.EndChild();

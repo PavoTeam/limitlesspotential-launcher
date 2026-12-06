@@ -100,6 +100,7 @@ internal static class Program
 		TimeSpan previousFrameTime = stopwatch.Elapsed;
 
 		System.Diagnostics.Process? monitoredGameProcess = null;
+		bool launcherSuspendedForGame = false;
 
 		while( window.Exists )
 		{
@@ -120,15 +121,25 @@ internal static class Program
 			{
 				monitoredGameProcess = app.PendingGameProcess;
 				app.PendingGameProcess = null;
-				app.Log.Add( "Minimizing launcher while game is running." );
+				app.Log.Add( "Suspending launcher data and minimizing while game is running." );
+
+				try
+				{
+					app.SuspendForGameRun();
+					launcherSuspendedForGame = true;
+				}
+				catch( Exception ex )
+				{
+					app.Log.Add($"Could not suspend launcher data: {ex.Message}", Diagnostics.LogLevel.Warning);
+				}
 
 				try
 				{
 					window.WindowState = WindowState.Minimized;
 				}
-				catch (Exception ex)
+				catch( Exception ex )
 				{
-					app.Log.Add($"Could not minimize launcher window: {ex.Message}", Diagnostics.LogLevel.Warning);
+					app.Log.Add( $"Could not minimize launcher window: {ex.Message}", Diagnostics.LogLevel.Warning );
 				}
 			}
 
@@ -141,14 +152,26 @@ internal static class Program
 						app.Log.Add( "Game exited; restoring launcher window.", Diagnostics.LogLevel.Success );
 						monitoredGameProcess.Dispose();
 						monitoredGameProcess = null;
-
 						try
 						{
 							window.WindowState = WindowState.Maximized;
 						}
-						catch (Exception ex)
+						catch( Exception ex )
 						{
-							app.Log.Add($"Could not restore launcher window: {ex.Message}", Diagnostics.LogLevel.Warning);
+							app.Log.Add( $"Could not restore launcher window: {ex.Message}", Diagnostics.LogLevel.Warning );
+						}
+
+						if( launcherSuspendedForGame )
+						{
+							launcherSuspendedForGame = false;
+							try
+							{
+								app.ResumeFromGameRun();
+							}
+							catch( Exception ex )
+							{
+								app.Log.Add( $"Could not resume launcher data: {ex.Message}", Diagnostics.LogLevel.Warning );
+							}
 						}
 					}
 				}
@@ -162,6 +185,12 @@ internal static class Program
 			if( app.ExitRequested )
 			{
 				break;
+			}
+
+			if( window.WindowState == WindowState.Minimized )
+			{
+				Thread.Sleep( 1000 );
+				continue;
 			}
 
 			commandList.Begin();
