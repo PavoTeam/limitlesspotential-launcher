@@ -1,4 +1,4 @@
-/**
+﻿/**
 MIT License
 
 Copyright (c) 2026 Mikk155
@@ -23,6 +23,7 @@ SOFTWARE.
 **/
 
 using System.Numerics;
+using System.Text;
 using ImGuiNET;
 using Launcher.Diagnostics;
 
@@ -32,7 +33,8 @@ internal sealed class ConsolePanel
 {
 	private readonly LauncherLog m_Log;
 	private bool m_AutoScroll = true;
-	private int? m_LastAppendedEntryId;
+	private int m_LastRenderedCount = -1;
+	private int m_LastRenderedHash;
 
 	public ConsolePanel( LauncherLog log )
 	{
@@ -50,7 +52,12 @@ internal sealed class ConsolePanel
 		if( ImGui.Button( "Clear" ) )
 		{
 			m_Log.Clear();
-			m_LastAppendedEntryId = null;
+		}
+
+		ImGui.SameLine();
+		if( ImGui.Button( "Copy all" ) )
+		{
+			ImGui.SetClipboardText( BuildConsoleText() );
 		}
 
 		ImGui.SameLine();
@@ -60,37 +67,69 @@ internal sealed class ConsolePanel
 
 		ImGui.BeginChild( "##consoleLog", new Vector2( 0, 0 ) );
 
-		foreach( LogEntry entry in m_Log.Entries )
+		for( int i = 0; i < m_Log.Entries.Count; i++ )
 		{
+			LogEntry entry = m_Log.Entries[i];
 			string line = $"[{entry.Time:HH:mm:ss}] {entry.Message}";
+			string id = $"log_{i}";
 
 			if( entry.Level == LogLevel.Success )
 			{
-				ImGui.SelectableTextColored( line, Theme.SuccessColor );
+				ImGui.SelectableTextColored( line, Theme.SuccessColor, id );
 			}
 			else if( entry.Level == LogLevel.Warning )
 			{
-				ImGui.SelectableTextColored( line, Theme.WarningColor );
+				ImGui.SelectableTextColored( line, Theme.WarningColor, id );
 			}
 			else if( entry.Level == LogLevel.Error )
 			{
-				ImGui.SelectableTextColored( line, Theme.ErrorColor );
+				ImGui.SelectableTextColored( line, Theme.ErrorColor, id );
 			}
 			else
 			{
-				ImGui.SelectableText( line );
+				ImGui.SelectableText( line, id );
 			}
 		}
 
-		bool shouldScroll = m_AutoScroll && m_LastAppendedEntryId != m_Log.Count;
+		int contentHash = HashCode.Combine( m_Log.Count, m_Log.Entries.Count > 0 ? m_Log.Entries[^1].GetHashCode() : 0 );
+		bool changed = m_LastRenderedCount != m_Log.Count || m_LastRenderedHash != contentHash;
 
-		if( shouldScroll )
+		if( m_AutoScroll && changed )
 		{
-			ImGui.SetScrollHereY( 1.0f );
-			m_LastAppendedEntryId = m_Log.Count;
+			ImGui.SetScrollY( ImGui.GetScrollMaxY() );
 		}
 
+		m_LastRenderedCount = m_Log.Count;
+		m_LastRenderedHash = contentHash;
+
 		ImGui.EndChild();
 		ImGui.EndChild();
+	}
+
+	private string BuildConsoleText()
+	{
+		if( m_Log.Entries.Count == 0 )
+		{
+			return string.Empty;
+		}
+
+		StringBuilder builder = new StringBuilder( m_Log.Entries.Count * 64 );
+
+		for( int i = 0; i < m_Log.Entries.Count; i++ )
+		{
+			LogEntry entry = m_Log.Entries[i];
+
+			if( i > 0 )
+			{
+				builder.Append( '\n' );
+			}
+
+			builder.Append( '[' );
+			builder.Append( entry.Time.ToString( "HH:mm:ss" ) );
+			builder.Append( "] " );
+			builder.Append( entry.Message );
+		}
+
+		return builder.ToString();
 	}
 }

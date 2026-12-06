@@ -1,4 +1,4 @@
-/**
+﻿/**
 MIT License
 
 Copyright (c) 2026 Mikk155
@@ -169,7 +169,7 @@ internal sealed class PackagesPanel
 		if( !string.IsNullOrWhiteSpace( status.Description ) )
 		{
 			ImGui.PushStyleColor( ImGuiCol.Text, ImGui.GetStyle().Colors[(int)ImGuiCol.TextDisabled] );
-			ImGui.TextWrapped( status.Description );
+			ImGui.SelectableTextWrapped( status.Description, "pkgdesc_" + index );
 			ImGui.PopStyleColor();
 		}
 
@@ -233,7 +233,7 @@ internal sealed class PackagesPanel
 		{
 			ImGui.PushStyleColor( ImGuiCol.Text, ImGui.GetStyle().Colors[(int)ImGuiCol.TextDisabled] );
 			ImGui.PushTextWrapPos( ImGui.GetCursorPosX() + 560 );
-			ImGui.TextWrapped( status.Description );
+			ImGui.SelectableTextWrapped( status.Description, "pkgdesc_popup_" + status.Name );
 			ImGui.PopTextWrapPos();
 			ImGui.PopStyleColor();
 		}
@@ -277,7 +277,7 @@ internal sealed class PackagesPanel
 		{
 			ImGui.Separator();
 			ImGui.TextUnformatted( $"Selected: {selected.VersionText} ({selected.ChannelText})" );
-			ImGui.TextDisabled( $"Release: {selected.TagText} · {selected.Repository.FullName}" );
+			ImGui.TextDisabled( $"Release: {selected.TagText} Â· {selected.Repository.FullName}" );
 
 			if( selected.Release.PublishedAt is not null )
 			{
@@ -294,7 +294,7 @@ internal sealed class PackagesPanel
 				ImGui.Separator();
 				ImGui.TextUnformatted( "Changelog" );
 				ImGui.BeginChild( "##packageChangelog", new Vector2( -1, 160 ), true );
-				ImGui.TextWrapped( selected.Release.Body );
+				ImGui.SelectableTextWrapped( selected.Release.Body, "changelog" );
 				ImGui.EndChild();
 			}
 
