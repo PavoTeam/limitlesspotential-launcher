@@ -1,4 +1,4 @@
-/**
+﻿/**
 MIT License
 
 Copyright (c) 2026 Mikk155
@@ -27,61 +27,79 @@ using ImGuiNET;
 
 namespace Launcher.UI;
 
-internal static class TextUtil
+public static class ImGuiExtensions
 {
-	public static void SelectableText( string text )
+	extension( ImGui )
 	{
-		if( string.IsNullOrEmpty( text ) )
+		public static void SelectableText( string? text, string? id = null )
 		{
-			text = " ";
+			DrawSelectableText( text, wrap: false, null, id );
 		}
 
-		ImGui.PushID( text );
-		ImGui.Selectable( text, false, ImGuiSelectableFlags.AllowDoubleClick );
-		ImGui.PopID();
-	}
-
-	public static void SelectableTextWrapped( string text )
-	{
-		if( string.IsNullOrEmpty( text ) )
+		public static void SelectableTextColored( string? text, Vector4 color, string? id = null )
 		{
-			text = " ";
+			DrawSelectableText( text, wrap: false, color, id );
 		}
 
-		ImGui.PushTextWrapPos( 0.0f );
-		ImGui.PushID( text );
-		ImGui.Selectable( text, false, ImGuiSelectableFlags.AllowDoubleClick );
-		ImGui.PopID();
-		ImGui.PopTextWrapPos();
-	}
-
-	public static void SelectableTextColored( string text, Vector4 color )
-	{
-		if( string.IsNullOrEmpty( text ) )
+		public static void SelectableTextWrappedColored( string? text, Vector4 color, string? id = null )
 		{
-			text = " ";
+			DrawSelectableText( text, wrap: true, color, id );
 		}
 
-		ImGui.PushStyleColor( ImGuiCol.Text, color );
-		ImGui.PushID( text );
-		ImGui.Selectable( text, false, ImGuiSelectableFlags.AllowDoubleClick );
-		ImGui.PopID();
-		ImGui.PopStyleColor();
-	}
-
-	public static void SelectableTextWrappedColored( string text, Vector4 color )
-	{
-		if( string.IsNullOrEmpty( text ) )
+		public static void SelectableTextWrapped( string? text, string? id = null )
 		{
-			text = " ";
+			DrawSelectableText( text, wrap: true, null, id );
 		}
 
-		ImGui.PushTextWrapPos( 0.0f );
-		ImGui.PushStyleColor( ImGuiCol.Text, color );
-		ImGui.PushID( text );
-		ImGui.Selectable( text, false, ImGuiSelectableFlags.AllowDoubleClick );
-		ImGui.PopID();
-		ImGui.PopStyleColor();
-		ImGui.PopTextWrapPos();
+		private static void DrawSelectableText( string? text, bool wrap, Vector4? color, string? id )
+		{
+			string value = string.IsNullOrEmpty( text ) ? " " : text;
+			string label = string.IsNullOrEmpty( id ) ? $"##selectable_{value.GetHashCode():X8}" : $"##selectable_{id}";
+
+			ImGui.PushID( label );
+
+			if( color.HasValue )
+			{
+				ImGui.PushStyleColor( ImGuiCol.Text, color.Value );
+			}
+
+			ImGui.PushStyleColor( ImGuiCol.FrameBg, new Vector4( 0, 0, 0, 0 ) );
+			ImGui.PushStyleColor( ImGuiCol.FrameBgHovered, new Vector4( 0, 0, 0, 0 ) );
+			ImGui.PushStyleColor( ImGuiCol.FrameBgActive, new Vector4( 0, 0, 0, 0 ) );
+			ImGui.PushStyleVar( ImGuiStyleVar.FramePadding, new Vector2( 0, 0 ) );
+
+			uint bufferSize = (uint)Math.Max( System.Text.Encoding.UTF8.GetByteCount( value ) + 8, 64 );
+
+			if( wrap )
+			{
+				float wrapWidth = ImGui.GetContentRegionAvail().X;
+				float innerWidth = Math.Max( wrapWidth, 1.0f );
+				Vector2 textSize = ImGui.CalcTextSize( value, innerWidth );
+				float height = Math.Max( ImGui.GetTextLineHeightWithSpacing(), textSize.Y + 4.0f );
+				ImGui.InputTextMultiline(
+					"##text",
+					ref value,
+					bufferSize,
+					new Vector2( wrapWidth, height ),
+					ImGuiInputTextFlags.ReadOnly | ImGuiInputTextFlags.NoHorizontalScroll
+				);
+			}
+			else
+			{
+				float width = Math.Min( ImGui.CalcTextSize( value ).X + 2.0f, ImGui.GetContentRegionAvail().X );
+				ImGui.SetNextItemWidth( Math.Max( width, 1.0f ) );
+				ImGui.InputText( "##text", ref value, bufferSize, ImGuiInputTextFlags.ReadOnly );
+			}
+
+			ImGui.PopStyleVar();
+			ImGui.PopStyleColor( 3 );
+
+			if( color.HasValue )
+			{
+				ImGui.PopStyleColor();
+			}
+
+			ImGui.PopID();
+		}
 	}
 }

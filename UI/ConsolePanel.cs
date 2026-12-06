@@ -32,7 +32,7 @@ internal sealed class ConsolePanel
 {
 	private readonly LauncherLog m_Log;
 	private bool m_AutoScroll = true;
-	private string? m_LastAppendedEntryId;
+	private int? m_LastAppendedEntryId;
 
 	public ConsolePanel( LauncherLog log )
 	{
@@ -45,7 +45,7 @@ internal sealed class ConsolePanel
 
 		ImGui.BeginChild( "##consolePanel", new Vector2( 0, height ), true );
 
-		TextUtil.SelectableText( "Console" );
+		ImGui.SelectableText( "Console" );
 		ImGui.SameLine();
 		if( ImGui.Button( "Clear" ) )
 		{
@@ -66,28 +66,28 @@ internal sealed class ConsolePanel
 
 			if( entry.Level == LogLevel.Success )
 			{
-				TextUtil.SelectableTextColored( line, Theme.SuccessColor );
+				ImGui.SelectableTextColored( line, Theme.SuccessColor );
 			}
 			else if( entry.Level == LogLevel.Warning )
 			{
-				TextUtil.SelectableTextColored( line, Theme.WarningColor );
+				ImGui.SelectableTextColored( line, Theme.WarningColor );
 			}
 			else if( entry.Level == LogLevel.Error )
 			{
-				TextUtil.SelectableTextColored( line, Theme.ErrorColor );
+				ImGui.SelectableTextColored( line, Theme.ErrorColor );
 			}
 			else
 			{
-				TextUtil.SelectableText( line );
+				ImGui.SelectableText( line );
 			}
 		}
 
-		bool shouldScroll = m_AutoScroll && m_LastAppendedEntryId != m_Log.LastEntryId;
+		bool shouldScroll = m_AutoScroll && m_LastAppendedEntryId != m_Log.Count;
 
 		if( shouldScroll )
 		{
 			ImGui.SetScrollHereY( 1.0f );
-			m_LastAppendedEntryId = m_Log.LastEntryId;
+			m_LastAppendedEntryId = m_Log.Count;
 		}
 
 		ImGui.EndChild();
