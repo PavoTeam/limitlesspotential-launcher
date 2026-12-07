@@ -1,4 +1,4 @@
-/**
+﻿/**
 MIT License
 
 Copyright (c) 2026 Mikk155
@@ -47,6 +47,7 @@ internal static class Program
 		LauncherUpdater.CleanupStaleDirectories();
 
 		LauncherApp app = new LauncherApp();
+		using Launcher.Diagnostics.Discord discord = new Launcher.Diagnostics.Discord();
 		app.Log.Add( $"Launcher {g_ProjectInfo.Version} starting on {RuntimeInformation.OSDescription} ({RuntimeInformation.ProcessArchitecture})." );
 		RunWindow( app );
 		return 0;
