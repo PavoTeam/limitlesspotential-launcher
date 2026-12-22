@@ -25,9 +25,8 @@ SOFTWARE.
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
-using Launcher.Models;
 
-namespace Launcher.Auth;
+namespace Launcher.GitHub;
 
 internal sealed class GitHubApiClient : IDisposable
 {

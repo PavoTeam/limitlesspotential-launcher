@@ -26,9 +26,8 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using Launcher.Models;
 
-namespace Launcher.Auth;
+namespace Launcher.GitHub;
 
 /// <summary>
 /// Persists the last successful release list of every repository together with the ETag needed for conditional requests.

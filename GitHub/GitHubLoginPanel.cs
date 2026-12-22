@@ -22,73 +22,47 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 **/
 
+using System.Numerics;
 using ImGuiNET;
-using Launcher.Auth;
+using Launcher.UI;
 
-namespace Launcher.UI;
+namespace Launcher.GitHub;
 
+/// <summary>
+/// Device-login popup opened from Settings &gt; Github. Sign in / log out actions
+/// live in the options bar; this panel shows the authorization code and progress.
+/// </summary>
 internal sealed class GitHubLoginPanel
 {
 	private const string DeviceLoginUrl = "https://github.com/login/device";
+	private const string PopupId = "Github login##githubLogin";
 
 	private readonly LauncherApp m_App;
 
 	private string? m_LastUserCode;
+	private bool m_Requested;
+	private bool m_Visible;
+	private bool m_WasBusy;
 
 	public GitHubLoginPanel( LauncherApp app )
 	{
 		m_App = app;
 	}
 
+	public void Open() => m_Requested = true;
+
 	public void Draw()
 	{
 		GitHubAuth auth = m_App.GitHub;
+		bool busy = auth.IsBusy;
 
-		if( auth.IsSignedIn )
+		if( busy && !m_WasBusy )
 		{
-			DrawSignedIn( auth );
-		}
-		else if( auth.IsBusy )
-		{
-			DrawSigningIn( auth );
-		}
-		else
-		{
-			DrawSignedOut( auth );
-		}
-	}
-
-	private void DrawSignedIn( GitHubAuth auth )
-	{
-		string login = auth.Login ?? "unknown";
-		string? displayName = auth.DisplayName;
-
-		string label = string.IsNullOrWhiteSpace( displayName ) ? login : $"{displayName} ({login})";
-
-		ImGui.TextUnformatted( "GitHub" );
-		ImGui.SameLine();
-		ImGui.SelectableTextColored( $"Signed in as {label}.", Theme.SuccessColor );
-		ImGui.SameLine();
-
-		if( ImGui.Button( "Open profile##github" ) )
-		{
-			UrlLauncher.Open( m_App, $"https://github.com/{Uri.EscapeDataString( login )}" );
+			m_Requested = true;
 		}
 
-		ImGui.SameLine();
+		m_WasBusy = busy;
 
-		if( ImGui.Button( "Sign out##github" ) )
-		{
-			auth.SignOut();
-			m_App.GitHubReleases.ClearInternal();
-			m_App.Packages.Clear();
-		}
-
-		ImGui.TextDisabled( "Authenticated GitHub API requests (including private repositories) are available." );
-	}
-
-	private void DrawSigningIn( GitHubAuth auth )
-	{
 		string? userCode = auth.UserCode;
 		string? verificationUri = auth.VerificationUri;
 
@@ -100,13 +74,35 @@ internal sealed class GitHubLoginPanel
 			UrlLauncher.Open( m_App, verificationUri ?? DeviceLoginUrl );
 			m_App.Log.Print( "GitHub device code copied to the clipboard and opened in the browser." );
 		}
+		else if( !busy && userCode is null )
+		{
+			m_LastUserCode = null;
+		}
 
-		ImGui.TextUnformatted( "GitHub" );
-		ImGui.SameLine();
-		ImGui.SelectableText( auth.Status ?? "Waiting for GitHub authorization..." );
+		if( m_Requested )
+		{
+			m_Requested = false;
+			m_Visible = true;
+			ImGui.OpenPopup( PopupId );
+		}
+
+		if( !m_Visible )
+		{
+			return;
+		}
+
+		ImGui.SetNextWindowSize( new Vector2( 460, 0 ), ImGuiCond.Appearing );
+
+		if( !ImGui.BeginPopupModal( PopupId, ref m_Visible, ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoSavedSettings ) )
+		{
+			return;
+		}
+
+		ImGui.TextUnformatted( auth.Status ?? ( busy ? "Waiting for GitHub authorization..." : "Not signing in." ) );
 
 		if( userCode is not null )
 		{
+			ImGui.Spacing();
 			ImGui.SelectableText( "Paste this code on GitHub (already copied):" );
 			ImGui.SameLine();
 			ImGui.SelectableTextColored( userCode, Theme.WarningColor );
@@ -131,25 +127,24 @@ internal sealed class GitHubLoginPanel
 			ImGui.TextDisabled( verificationUri );
 		}
 
-		if( ImGui.Button( "Cancel##github" ) )
-		{
-			auth.CancelSignIn();
-		}
-	}
-
-	private void DrawSignedOut( GitHubAuth auth )
-	{
-		ImGui.SelectableText( "GitHub" );
-		ImGui.SameLine();
-
-		if( ImGui.Button( "Log in with GitHub##github" ) )
-		{
-			auth.BeginSignIn();
-		}
-
 		if( auth.Error is not null )
 		{
 			ImGui.SelectableTextColored( auth.Error, Theme.ErrorColor );
 		}
+
+		ImGui.Separator();
+
+		if( ImGui.Button( "Close##github" ) )
+		{
+			if( busy )
+			{
+				auth.CancelSignIn();
+			}
+
+			m_Visible = false;
+			ImGui.CloseCurrentPopup();
+		}
+
+		ImGui.EndPopup();
 	}
 }

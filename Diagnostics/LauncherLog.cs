@@ -33,6 +33,7 @@ internal sealed class LauncherLog
 	private readonly object m_Lock = new();
 	private readonly List<LogEntry> m_Entries = new List<LogEntry>();
 	private readonly bool m_EchoToConsole;
+	private Func<LogLevel, bool>? m_IsLevelEnabled;
 
 	/// <param name="echoToConsole">
 	/// When true (CLI mode), every log entry is also written to stdout/stderr with its level color.
@@ -41,6 +42,17 @@ internal sealed class LauncherLog
 	public LauncherLog( bool echoToConsole = false )
 	{
 		m_EchoToConsole = echoToConsole;
+	}
+
+	/// <summary>
+	/// Installs a level filter backed by user settings. LogLevel.None (Print) is never filtered.
+	/// </summary>
+	public void SetLevelFilter( Func<LogLevel, bool>? isLevelEnabled )
+	{
+		lock( m_Lock )
+		{
+			m_IsLevelEnabled = isLevelEnabled;
+		}
 	}
 
 	public IReadOnlyList<LogEntry> Entries
@@ -68,6 +80,18 @@ internal sealed class LauncherLog
 	/// <summary>Core entry point, used when the level comes from a queue or variable.</summary>
 	public void Add( string message, LogLevel level )
 	{
+		Func<LogLevel, bool>? filter;
+
+		lock( m_Lock )
+		{
+			filter = m_IsLevelEnabled;
+		}
+
+		if( level != LogLevel.None && filter is not null && !filter( level ) )
+		{
+			return;
+		}
+
 		lock( m_Lock )
 		{
 			m_Entries.Add( new LogEntry( DateTime.Now, level, message ) );

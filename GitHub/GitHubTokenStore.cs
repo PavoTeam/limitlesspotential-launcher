@@ -25,7 +25,7 @@ SOFTWARE.
 using System.Security.Cryptography;
 using System.Text;
 
-namespace Launcher.Auth;
+namespace Launcher.GitHub;
 
 internal sealed class GitHubTokenStore
 {

@@ -25,6 +25,7 @@ SOFTWARE.
 using System.Text;
 using Launcher.Diagnostics;
 using Launcher.Game;
+using Launcher.GitHub;
 using Launcher.Models;
 using Launcher.Packages;
 using Launcher.Tools;

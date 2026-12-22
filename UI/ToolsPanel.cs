@@ -155,7 +155,7 @@ internal sealed class ToolsPanel
 		}
 	}
 
-	private void StartTool( ITool tool )
+	public void StartTool( ITool tool )
 	{
 		ToolArgument[]? arguments = tool.GetArguments();
 		ToolRun run = new ToolRun( m_NextId++, tool, arguments );

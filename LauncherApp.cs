@@ -22,7 +22,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 **/
 
-using Launcher.Auth;
+using Launcher.GitHub;
 using Launcher.Diagnostics;
 using Launcher.Game;
 using Launcher.Models;
@@ -40,6 +40,7 @@ internal sealed class LauncherApp
 	{
 		Log = new LauncherLog( echoToConsole );
 		Cache = cache ?? new Cache( null, Log );
+		Log.SetLevelFilter( Cache.IsLogLevelEnabled );
 		GitHub = new GitHubAuth( new GitHubTokenStore() );
 		GitHubReleases = new GitHubReleaseCatalog( GitHub );
 		Packages = new PackageCatalog( GitHub, GitHubReleases );
@@ -67,6 +68,8 @@ internal sealed class LauncherApp
 	public bool StatusIsError { get; set; }
 
 	public bool ExitRequested { get; private set; }
+
+	public void RequestExit() => ExitRequested = true;
 
 	public System.Diagnostics.Process? PendingGameProcess { get; set; }
 

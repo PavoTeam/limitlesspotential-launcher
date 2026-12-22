@@ -24,10 +24,9 @@ SOFTWARE.
 
 using System.Numerics;
 using ImGuiNET;
-using Launcher.Auth;
-using Launcher.Models;
+using Launcher.UI;
 
-namespace Launcher.UI;
+namespace Launcher.GitHub;
 
 internal sealed class GitHubReleasesPanel
 {
@@ -55,18 +54,6 @@ internal sealed class GitHubReleasesPanel
 			ImGui.SetTooltip( "Check all release repositories for new releases." );
 		}
 
-		ImGui.SameLine();
-
-		if( ImGui.SmallButton( "Open##githubReleases" ) )
-		{
-			UrlLauncher.Open( m_App, ReleaseCatalogOptions.Game.HtmlUrl );
-		}
-
-		if( ImGui.IsItemHovered() )
-		{
-			ImGui.SetTooltip( $"Open {ReleaseCatalogOptions.Game.HtmlUrl} in the browser." );
-		}
-
 		if( catalog.IsLoading )
 		{
 			TextWrappedDisabled( "Checking..." );
@@ -89,14 +76,17 @@ internal sealed class GitHubReleasesPanel
 		}
 		else
 		{
-			TextWrappedDisabled( "Public releases are available without signing in." );
+			TextWrappedDisabled( "Releases have not been checked yet." );
 		}
 
 		ImGui.BeginChild( "##githubReleaseList", new Vector2( 0, Math.Clamp( ImGui.GetContentRegionAvail().Y * 0.45f, 160f, 260f ) ), true, ImGuiWindowFlags.HorizontalScrollbar );
 
 		IReadOnlyList<ReleaseRepositoryStatus> statuses = catalog.GetRepositoryStatuses();
 
-		DrawRepositoryGroup( "Public releases", statuses.Where( status => !status.Repository.IsInternal ).ToArray() );
+		foreach( ReleaseRepositoryStatus status in statuses.Where( status => !status.Repository.IsInternal ) )
+		{
+			DrawRepository( status );
+		}
 
 		ImGui.Separator();
 		DrawInternalGroup( statuses.Where( status => status.Repository.IsInternal ).ToArray() );
@@ -104,24 +94,14 @@ internal sealed class GitHubReleasesPanel
 		ImGui.EndChild();
 	}
 
-	private void DrawRepositoryGroup( string title, IReadOnlyList<ReleaseRepositoryStatus> statuses )
-	{
-		ImGui.TextUnformatted( title );
-
-		foreach( ReleaseRepositoryStatus status in statuses )
-		{
-			DrawRepository( status );
-		}
-	}
-
 	private void DrawInternalGroup( IReadOnlyList<ReleaseRepositoryStatus> statuses )
 	{
-		ImGui.TextUnformatted( "Internal releases" );
+		ImGui.TextColored( Theme.InternalColor, "Internal releases" );
 		ImGui.SameLine();
 
 		if( !m_App.GitHub.IsSignedIn )
 		{
-			ImGui.TextDisabled( "· sign in with GitHub to show them" );
+			ImGui.TextDisabled( "· sign in to show them" );
 			return;
 		}
 
@@ -146,8 +126,14 @@ internal sealed class GitHubReleasesPanel
 
 	private void DrawRepository( ReleaseRepositoryStatus status )
 	{
-		string label = $"{status.Repository.FullName} · {( status.Repository.IsInternal ? "internal" : "public" )}";
-		TextWrappedDisabled( label );
+		if( status.Repository.IsInternal )
+		{
+			TextWrappedColored( $"{status.Repository.FullName} · internal", Theme.InternalColor );
+		}
+		else
+		{
+			TextWrappedDisabled( status.Repository.FullName );
+		}
 
 		if( status.IsLoading )
 		{
@@ -175,19 +161,34 @@ internal sealed class GitHubReleasesPanel
 
 		TextWrappedDisabled( $"  {status.Releases.Count} release(s)" );
 
-		foreach( ReleaseEntry entry in status.Releases )
+		for( int i = 0; i < status.Releases.Count; i++ )
 		{
-			DrawRelease( entry );
+			DrawRelease( status.Releases[i], isLatest: i == 0 );
 		}
 	}
 
-	private void DrawRelease( ReleaseEntry entry )
+	private void DrawRelease( ReleaseEntry entry, bool isLatest )
 	{
 		string title = string.IsNullOrWhiteSpace( entry.Release.Name )
 			? $"{entry.PackageName} {entry.VersionText}"
 			: $"{entry.PackageName} {entry.VersionText} — {entry.Release.Name}";
 
-		ImGui.TextWrapped( title );
+		if( entry.IsInternal )
+		{
+			ImGui.PushStyleColor( ImGuiCol.Text, Theme.InternalColor );
+			ImGui.TextWrapped( title );
+			ImGui.PopStyleColor();
+		}
+		else if( isLatest )
+		{
+			ImGui.PushStyleColor( ImGuiCol.Text, Theme.SuccessColor );
+			ImGui.TextWrapped( title );
+			ImGui.PopStyleColor();
+		}
+		else
+		{
+			ImGui.TextWrapped( title );
+		}
 
 		string metadata = $"({entry.TagText})";
 

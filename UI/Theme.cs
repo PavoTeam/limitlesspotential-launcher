@@ -43,6 +43,7 @@ internal static class Theme
 	public static readonly Vector4 InvalidButtonColor = new( 0.55f, 0.14f, 0.14f, 1f );
 	public static readonly Vector4 InvalidButtonHoveredColor = new( 0.64f, 0.18f, 0.18f, 1f );
 	public static readonly Vector4 InvalidButtonActiveColor = new( 0.72f, 0.22f, 0.22f, 1f );
+	public static readonly Vector4 InternalColor = new( 0.74f, 0.42f, 0.95f, 1f );
 	public static readonly Vector4 UpdateButtonColor = new( 0.16f, 0.34f, 0.52f, 1f );
 	public static readonly Vector4 UpdateButtonHoveredColor = new( 0.20f, 0.41f, 0.62f, 1f );
 	public static readonly Vector4 UpdateButtonActiveColor = new( 0.24f, 0.48f, 0.72f, 1f );

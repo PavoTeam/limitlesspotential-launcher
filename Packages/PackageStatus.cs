@@ -22,7 +22,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 **/
 
-using Launcher.Auth;
+using Launcher.GitHub;
 using Launcher.Models;
 
 namespace Launcher.Packages;

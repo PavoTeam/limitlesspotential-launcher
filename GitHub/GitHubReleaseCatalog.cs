@@ -26,9 +26,8 @@ using System.Collections.Concurrent;
 using System.Net;
 using System.Text.Json;
 using Launcher.Diagnostics;
-using Launcher.Models;
 
-namespace Launcher.Auth;
+namespace Launcher.GitHub;
 
 /// <summary>
 /// Aggregates public release repositories and the internal SDK repository.

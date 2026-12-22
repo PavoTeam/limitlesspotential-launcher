@@ -24,6 +24,7 @@ SOFTWARE.
 
 using System.Numerics;
 using ImGuiNET;
+using Launcher.GitHub;
 using Launcher.Models;
 using Launcher.Packages;
 
@@ -255,19 +256,28 @@ internal sealed class PackagesPanel
 		{
 			ImGui.BeginChild( "##packageVersions", new Vector2( -1, 170 ), true );
 
-			foreach( ReleaseEntry release in status.Releases )
+			for( int i = 0; i < status.Releases.Count; i++ )
 			{
-				string source = release.IsInternal ? "internal" : "public";
+				ReleaseEntry release = status.Releases[i];
+				string source = release.IsInternal ? "  [internal]" : string.Empty;
 				string date = release.Release.PublishedAt is { } publishedAt
 					? publishedAt.ToLocalTime().ToString( "yyyy-MM-dd HH:mm" )
 					: "unknown date";
 				string prerelease = release.IsPrerelease ? " [pre-release]" : string.Empty;
-				string label = $"{release.VersionText}  [{source}]  {date}{prerelease}##release{release.TagText}";
+				string label = $"{release.VersionText}{source}  {date}{prerelease}##release{release.TagText}";
+
+				Vector4 color = release.IsInternal
+					? Theme.InternalColor
+					: i == 0 ? Theme.SuccessColor : Theme.PrintColor;
+
+				ImGui.PushStyleColor( ImGuiCol.Text, color );
 
 				if( ImGui.Selectable( label, ReferenceEquals( release, m_SelectedRelease ) ) )
 				{
 					m_SelectedRelease = release;
 				}
+
+				ImGui.PopStyleColor();
 			}
 
 			ImGui.EndChild();

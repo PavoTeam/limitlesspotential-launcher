@@ -40,6 +40,7 @@ public sealed class Cache
 	public const string SettingsFileName = "settings.json";
 	private const string InstallationPathKey = "installationPath";
 	private const string JsonKey = "json";
+	private const string LoggingKey = "logging";
 
 	private readonly object m_Lock = new();
 	private readonly JObject m_Root;
@@ -132,6 +133,58 @@ public sealed class Cache
 			return true;
 		}
 	}
+
+	/// <summary>
+	/// Whether a log level is enabled in user settings. All levels are enabled by default;
+	/// LogLevel.None (Print) is always enabled and cannot be disabled.
+	/// </summary>
+	internal bool IsLogLevelEnabled( LogLevel level )
+	{
+		if( level == LogLevel.None )
+		{
+			return true;
+		}
+
+		lock( m_Lock )
+		{
+			if( m_Root[LoggingKey] is not JObject logging )
+			{
+				return true;
+			}
+
+			JToken? token = logging[LogLevelKey( level )];
+			return token is null || token.Type != JTokenType.Boolean || token.Value<bool>();
+		}
+	}
+
+	internal void SetLogLevelEnabled( LogLevel level, bool enabled )
+	{
+		if( level == LogLevel.None )
+		{
+			return;
+		}
+
+		lock( m_Lock )
+		{
+			if( m_Root[LoggingKey] is not JObject logging )
+			{
+				logging = new JObject();
+				m_Root[LoggingKey] = logging;
+			}
+
+			logging[LogLevelKey( level )] = enabled;
+		}
+	}
+
+	internal void ResetLogLevels()
+	{
+		lock( m_Lock )
+		{
+			m_Root.Remove( LoggingKey );
+		}
+	}
+
+	private static string LogLevelKey( LogLevel level ) => level.ToString().ToLowerInvariant();
 
 	/// <summary>Reads a value from <see cref="Json"/> using a dot-separated key (e.g. "helloworld.name").</summary>
 	public T? Get<T>( string key, T? defaultValue = default )

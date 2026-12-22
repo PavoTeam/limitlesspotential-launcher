@@ -24,7 +24,7 @@ SOFTWARE.
 
 using System.Text.Json.Serialization;
 
-namespace Launcher.Models;
+namespace Launcher.GitHub;
 
 internal sealed class GitHubUser
 {

@@ -26,7 +26,7 @@ using System.Collections.Concurrent;
 using System.Formats.Tar;
 using System.IO.Compression;
 using System.Net;
-using Launcher.Auth;
+using Launcher.GitHub;
 using Launcher.Diagnostics;
 using Launcher.Models;
 using Launcher.Updates;

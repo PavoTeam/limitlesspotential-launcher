@@ -25,14 +25,12 @@ SOFTWARE.
 using System.Numerics;
 using ImGuiNET;
 using Launcher.Diagnostics;
-using Launcher.Game;
+using Launcher.GitHub;
 
 namespace Launcher.UI;
 
 internal sealed class LauncherWindow
 {
-	private const int PathBufferSize = 1024;
-
 	private static readonly ImGuiWindowFlags WindowFlags =
 		ImGuiWindowFlags.NoDecoration |
 		ImGuiWindowFlags.NoMove |
@@ -44,6 +42,8 @@ internal sealed class LauncherWindow
 	private readonly LauncherApp m_App;
 	private readonly ConsolePanel m_Console;
 	private readonly PathBrowser m_PathBrowser;
+	private readonly SettingsWindow m_Settings;
+	private readonly OptionsBar m_OptionsBar;
 	private readonly GitHubLoginPanel m_GitHubLoginPanel;
 	private readonly GitHubReleasesPanel m_GitHubReleasesPanel;
 	private readonly PackagesPanel m_PackagesPanel;
@@ -54,16 +54,21 @@ internal sealed class LauncherWindow
 		m_App = app;
 		m_Console = new ConsolePanel( app.Log );
 		m_PathBrowser = new PathBrowser( app.Log, () => app.HalfLifeDirectory, "game" );
+		m_Settings = new SettingsWindow( app );
 		m_GitHubLoginPanel = new GitHubLoginPanel( app );
 		m_GitHubReleasesPanel = new GitHubReleasesPanel( app );
 		m_PackagesPanel = new PackagesPanel( app );
 		m_ToolsPanel = new ToolsPanel( app, dialogs );
+		m_OptionsBar = new OptionsBar( app, m_Settings, m_ToolsPanel, m_PathBrowser, m_GitHubLoginPanel );
 	}
 
 	public void Draw()
 	{
-		ImGui.SetNextWindowPos( Vector2.Zero, ImGuiCond.Always );
-		ImGui.SetNextWindowSize( ImGui.GetIO().DisplaySize, ImGuiCond.Always );
+		m_OptionsBar.Draw();
+
+		float menuBarHeight = ImGui.GetFrameHeight();
+		ImGui.SetNextWindowPos( new Vector2( 0, menuBarHeight ), ImGuiCond.Always );
+		ImGui.SetNextWindowSize( new Vector2( ImGui.GetIO().DisplaySize.X, ImGui.GetIO().DisplaySize.Y - menuBarHeight ), ImGuiCond.Always );
 		ImGui.Begin( "Launcher", WindowFlags );
 
 		float consoleHeight = Math.Clamp( ImGui.GetContentRegionAvail().Y * 0.32f, 120f, 280f );
@@ -76,89 +81,8 @@ internal sealed class LauncherWindow
 
 		ImGui.BeginChild( "##launcherMain", new Vector2( mainWidth, 0 ) );
 
-		ImGui.SelectableText( $"Launcher version: {g_ProjectInfo.Version}" );
-
-		ImGui.Separator();
-
-		m_GitHubLoginPanel.Draw();
-
-		ImGui.Separator();
-
-		string halfLifeDirectory = m_App.HalfLifeDirectory ?? string.Empty;
-		bool directoryValid = GameLocator.FindExecutable( halfLifeDirectory ) is not null;
-
-		ImGui.SetNextItemWidth( 512 );
-
-		if( !directoryValid )
-		{
-			ImGui.PushStyleColor( ImGuiCol.FrameBg, Theme.InvalidFrameColor );
-			ImGui.PushStyleColor( ImGuiCol.FrameBgHovered, Theme.InvalidFrameHoveredColor );
-			ImGui.PushStyleColor( ImGuiCol.FrameBgActive, Theme.InvalidFrameActiveColor );
-		}
-
-		if( ImGui.InputText( "Game directory", ref halfLifeDirectory, PathBufferSize ) )
-		{
-			m_App.HalfLifeDirectory = halfLifeDirectory;
-		}
-
-		if( !directoryValid )
-		{
-			ImGui.PopStyleColor( 3 );
-		}
-
-		if( ImGui.IsItemDeactivatedAfterEdit() )
-		{
-			m_App.SetHalfLifeDirectory( halfLifeDirectory );
-		}
-
-		ImGui.SameLine();
-		if( ImGui.Button( "Browse..." ) )
-		{
-			m_PathBrowser.Open( PathBrowser.Mode.Directory, onSelected: path => m_App.SetHalfLifeDirectory( path ) );
-			m_App.Log.Print( "Opening the directory browser." );
-		}
-
-		if( !directoryValid )
-		{
-			ImGui.SelectableTextColored( $"No {string.Join( " or ", GameLocator.Executables )} was found in this directory.", Theme.WarningColor );
-		}
-
-		ImGui.Spacing();
-
-		if( !directoryValid )
-		{
-			ImGui.PushStyleColor( ImGuiCol.Button, Theme.InvalidButtonColor );
-			ImGui.PushStyleColor( ImGuiCol.ButtonHovered, Theme.InvalidButtonHoveredColor );
-			ImGui.PushStyleColor( ImGuiCol.ButtonActive, Theme.InvalidButtonActiveColor );
-		}
-
-		bool launchClicked = ImGui.Button( "Launch Half-Life" );
-
-		if( !directoryValid )
-		{
-			ImGui.PopStyleColor( 3 );
-		}
-
-		if( launchClicked )
-		{
-			m_App.StatusIsError = !GameLauncher.TryLaunch( m_App.HalfLifeDirectory, m_App.Log, out string statusMessage, out System.Diagnostics.Process? gameProcess );
-			m_App.StatusMessage = statusMessage;
-
-			if( !m_App.StatusIsError && gameProcess is not null )
-			{
-				m_App.PendingGameProcess = gameProcess;
-			}
-		}
-
-		ImGui.SameLine();
-		if( ImGui.Button( "Exit" ) )
-		{
-			Environment.Exit( 0 );
-		}
-
 		if( m_App.StatusMessage is not null )
 		{
-			ImGui.Spacing();
 			ImGui.SelectableTextColored( m_App.StatusIsError ? $"Error: {m_App.StatusMessage}" : m_App.StatusMessage, m_App.StatusIsError ? Theme.ErrorColor : Theme.SuccessColor );
 		}
 
@@ -179,6 +103,8 @@ internal sealed class LauncherWindow
 		m_Console.Draw( consoleHeight );
 
 		m_PathBrowser.Draw();
+		m_Settings.Draw();
+		m_GitHubLoginPanel.Draw();
 
 		ImGui.End();
 	}
