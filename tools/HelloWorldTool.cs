@@ -22,38 +22,98 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 **/
 
+using Launcher.Diagnostics;
 using Launcher.Models;
 
 namespace Launcher.Tools;
 
 internal sealed class HelloWorldTool : ITool
 {
+	private static readonly ToolArgument[] s_Arguments =
+	{
+		new ToolArgument(
+			"name",
+			ToolArgumentType.String,
+			"world",
+			"Who to greet (string)." ),
+		new ToolArgument(
+			"repeat",
+			ToolArgumentType.Int,
+			1,
+			"How many times to print the greeting (int)." ),
+		new ToolArgument(
+			"delay",
+			ToolArgumentType.Float,
+			0.15f,
+			"Seconds between greetings (float)." ),
+		new ToolArgument(
+			"upper",
+			ToolArgumentType.Bool,
+			false,
+			"Print the greeting in uppercase (bool -> checkbox)." ),
+		new ToolArgument(
+			"exclaim",
+			ToolArgumentType.Bool,
+			true,
+			"Add an exclamation mark at the end (bool -> checkbox)." )
+	};
+
 	public string? GetCLIName() => "helloworld";
 
 	public string GetName() => "Hello World";
 
-	public string GetDescription() => "Test tool. Prints a greeting and echoes arguments.";
+	public string GetDescription() => "Test tool with typed options (string/int/float/bool).";
 
 	public string[]? GetLabel() => null;
 
+	public ToolArgument[]? GetArguments() => s_Arguments;
+
 	public async Task<int> Execute( LauncherApp app, string[] args, CancellationToken cancellationToken )
 	{
-		string who = args.Length > 0 ? string.Join( " ", args ) : "world";
-
-		app.Log.Add( $"[helloworld] Hello, {who}!" );
-		Console.WriteLine( $"Hello, {who}!" );
-
-		for( int i = 0; i < args.Length; i++ )
+		if( !ToolArgumentParser.TryParse( s_Arguments, args, out Dictionary<string, object> values, out string? error ) )
 		{
-			cancellationToken.ThrowIfCancellationRequested();
-			string line = $"  arg[{i}] = {args[i]}";
-			app.Log.Add( "[helloworld] " + line );
-			Console.WriteLine( line );
+			app.Log.Add( $"[helloworld] {error}", LogLevel.Error );
+			return 2;
 		}
 
-		await Task.Delay( 150, cancellationToken ).ConfigureAwait( false );
+		string name = (string)values["name"];
+		int repeat = (int)values["repeat"];
+		float delay = (float)values["delay"];
+		bool upper = (bool)values["upper"];
+		bool exclaim = (bool)values["exclaim"];
 
-		app.Log.Add( "[helloworld] Done." );
+		if( repeat < 0 )
+		{
+			app.Log.Add( "[helloworld] --repeat must be >= 0.", LogLevel.Error );
+			return 2;
+		}
+
+		if( delay < 0 )
+		{
+			app.Log.Add( "[helloworld] --delay must be >= 0.", LogLevel.Error );
+			return 2;
+		}
+
+		string suffix = exclaim ? "!" : string.Empty;
+		string greeting = $"Hello, {name}{suffix}";
+
+		if( upper )
+		{
+			greeting = greeting.ToUpperInvariant();
+		}
+
+		for( int i = 0; i < repeat; i++ )
+		{
+			cancellationToken.ThrowIfCancellationRequested();
+			app.Log.Add( $"[helloworld] {greeting}" );
+
+			if( delay > 0 && i + 1 < repeat )
+			{
+				await Task.Delay( TimeSpan.FromSeconds( delay ), cancellationToken ).ConfigureAwait( false );
+			}
+		}
+
+		app.Log.Add( $"[helloworld] Done ({repeat} greeting(s), delay={delay.ToString( "R", System.Globalization.CultureInfo.InvariantCulture )}s, upper={upper}, exclaim={exclaim}).", LogLevel.Success );
 		return 0;
 	}
 }

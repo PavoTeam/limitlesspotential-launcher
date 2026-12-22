@@ -149,15 +149,30 @@ internal sealed class ToolsPanel
 
 	private void StartTool( ITool tool )
 	{
-		CancellationTokenSource cts = new CancellationTokenSource();
-		ToolRun run = new ToolRun( m_NextId++, tool, cts );
+		ToolArgument[]? arguments = tool.GetArguments();
+		ToolRun run = new ToolRun( m_NextId++, tool, arguments );
 		m_Runs.Add( run );
+
+		// Tools without options start immediately; tools with options wait for "Run".
+		if( arguments is null )
+		{
+			BeginExecution( run );
+		}
+	}
+
+	private void BeginExecution( ToolRun run )
+	{
+		if( run.Started )
+			return;
+
+		run.Started = true;
+		string[] serialized = run.SerializeArgs();
 
 		run.Task = Task.Run( async () =>
 		{
 			try
 			{
-				int code = await tool.Execute( m_App, Array.Empty<string>(), cts.Token ).ConfigureAwait( false );
+				int code = await run.Tool.Execute( m_App, serialized, run.Cts.Token ).ConfigureAwait( false );
 				run.Complete( code, null );
 			}
 			catch( OperationCanceledException )
@@ -167,7 +182,7 @@ internal sealed class ToolsPanel
 			catch( Exception ex )
 			{
 				run.Complete( 1, ex.Message );
-				m_App.Log.Add( $"[tool:{tool.GetName()}] {ex}", LogLevel.Error );
+				m_App.Log.Add( $"[tool:{run.Tool.GetName()}] {ex}", LogLevel.Error );
 			}
 		} );
 	}
@@ -179,13 +194,27 @@ internal sealed class ToolsPanel
 			ToolRun run = m_Runs[i];
 			bool open = true;
 
-			ImGui.SetNextWindowSize( new Vector2( 520, 0 ), ImGuiCond.Appearing );
+			ImGui.SetNextWindowSize( new Vector2( 480, 0 ), ImGuiCond.Appearing );
 			if( ImGui.Begin( $"Tool: {run.Tool.GetName()}##toolrun_{run.Id}", ref open, ImGuiWindowFlags.NoSavedSettings ) )
 			{
 				ImGui.TextDisabled( run.Tool.GetDescription() );
 				ImGui.Separator();
 
-				if( !run.IsCompleted )
+				if( !run.Started )
+				{
+					DrawOptions( run );
+
+					if( ImGui.Button( "Run##toolrun_" + run.Id ) )
+					{
+						BeginExecution( run );
+					}
+					ImGui.SameLine();
+					if( ImGui.Button( "Close##toolrun_" + run.Id ) )
+					{
+						open = false;
+					}
+				}
+				else if( !run.IsCompleted )
 				{
 					ImGui.TextColored( Theme.WarningColor, "Running..." );
 					ImGui.SameLine();
@@ -217,23 +246,97 @@ internal sealed class ToolsPanel
 		}
 	}
 
+	private static void DrawOptions( ToolRun run )
+	{
+		if( run.Options is null )
+			return;
+
+		foreach( ToolOptionState option in run.Options )
+		{
+			ToolArgument argument = option.Argument;
+			string id = "##toolopt_" + run.Id + "_" + argument.Name;
+
+			switch( argument.Type )
+			{
+				case ToolArgumentType.Bool:
+					{
+					ImGui.Checkbox( argument.Label + id, ref option.BoolValue );
+					break;
+				}
+				case ToolArgumentType.Int:
+				{
+					ImGui.InputInt( argument.Label + id, ref option.IntValue );
+					break;
+				}
+				case ToolArgumentType.Float:
+				{
+					ImGui.InputFloat( argument.Label + id, ref option.FloatValue );
+					break;
+				}
+				case ToolArgumentType.String:
+				{
+					ImGui.InputText( argument.Label + id, ref option.TextValue, 1024 );
+					break;
+				}
+			}
+
+			if( ImGui.IsItemHovered() )
+			{
+				string tooltip = string.IsNullOrWhiteSpace( argument.Description )
+					? $"--{argument.Name} <{argument.TypeName}> (default: {argument.FormatDefault()})"
+					: $"{argument.Description}\n--{argument.Name} <{argument.TypeName}> (default: {argument.FormatDefault()})";
+				ImGui.SetTooltip( tooltip );
+			}
+		}
+
+		ImGui.Separator();
+	}
+
 	private sealed class ToolRun
 	{
-		private readonly CancellationTokenSource m_Cts;
+		private readonly CancellationTokenSource m_Cts = new CancellationTokenSource();
 
-		public ToolRun( int id, ITool tool, CancellationTokenSource cts )
+		public ToolRun( int id, ITool tool, ToolArgument[]? arguments )
 		{
 			Id = id;
 			Tool = tool;
-			m_Cts = cts;
+			Arguments = arguments;
+
+			if( arguments is not null )
+			{
+				Options = new ToolOptionState[arguments.Length];
+				for( int i = 0; i < arguments.Length; i++ )
+				{
+					Options[i] = new ToolOptionState( arguments[i] );
+				}
+			}
 		}
 
 		public int Id { get; }
 		public ITool Tool { get; }
+		public ToolArgument[]? Arguments { get; }
+		public ToolOptionState[]? Options { get; }
+		public bool Started { get; set; }
 		public Task? Task { get; set; }
 		public bool IsCompleted { get; private set; }
 		public int ExitCode { get; private set; }
 		public string? Message { get; private set; }
+		public CancellationTokenSource Cts => m_Cts;
+
+		public string[] SerializeArgs()
+		{
+			if( Arguments is null || Options is null )
+				return Array.Empty<string>();
+
+			Dictionary<string, object> values = new Dictionary<string, object>( StringComparer.OrdinalIgnoreCase );
+
+			for( int i = 0; i < Arguments.Length; i++ )
+			{
+				values[Arguments[i].Name] = Options[i].Value;
+			}
+
+			return ToolArgumentParser.Serialize( Arguments, values );
+		}
 
 		public void Complete( int exitCode, string? message )
 		{
@@ -249,5 +352,32 @@ internal sealed class ToolsPanel
 
 			try { m_Cts.Cancel(); } catch { }
 		}
+	}
+
+	private sealed class ToolOptionState
+	{
+		public ToolOptionState( ToolArgument argument )
+		{
+			Argument = argument;
+			BoolValue = argument.DefaultValue is bool b && b;
+			IntValue = argument.DefaultValue is int i ? i : 0;
+			FloatValue = argument.DefaultValue is float f ? f : 0f;
+			TextValue = ToolArgument.FormatValue( argument.DefaultValue );
+		}
+
+		public ToolArgument Argument { get; }
+		public bool BoolValue;
+		public int IntValue;
+		public float FloatValue;
+		public string TextValue;
+
+		public object Value => Argument.Type switch
+		{
+			ToolArgumentType.Bool => BoolValue,
+			ToolArgumentType.Int => IntValue,
+			ToolArgumentType.Float => FloatValue,
+			ToolArgumentType.String => TextValue,
+			_ => Argument.DefaultValue
+		};
 	}
 }

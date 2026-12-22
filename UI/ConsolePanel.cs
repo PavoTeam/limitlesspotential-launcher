@@ -67,9 +67,11 @@ internal sealed class ConsolePanel
 
 		ImGui.BeginChild( "##consoleLog", new Vector2( 0, 0 ) );
 
-		for( int i = 0; i < m_Log.Entries.Count; i++ )
+		IReadOnlyList<LogEntry> entries = m_Log.Entries;
+
+		for( int i = 0; i < entries.Count; i++ )
 		{
-			LogEntry entry = m_Log.Entries[i];
+			LogEntry entry = entries[i];
 			string line = $"[{entry.Time:HH:mm:ss}] {entry.Message}";
 			string id = $"log_{i}";
 
@@ -91,8 +93,8 @@ internal sealed class ConsolePanel
 			}
 		}
 
-		int contentHash = HashCode.Combine( m_Log.Count, m_Log.Entries.Count > 0 ? m_Log.Entries[^1].GetHashCode() : 0 );
-		bool changed = m_LastRenderedCount != m_Log.Count || m_LastRenderedHash != contentHash;
+		int contentHash = HashCode.Combine( entries.Count, entries.Count > 0 ? entries[^1].GetHashCode() : 0 );
+		bool changed = m_LastRenderedCount != entries.Count || m_LastRenderedHash != contentHash;
 
 		if( m_AutoScroll && changed )
 		{
@@ -108,16 +110,17 @@ internal sealed class ConsolePanel
 
 	private string BuildConsoleText()
 	{
-		if( m_Log.Entries.Count == 0 )
+		IReadOnlyList<LogEntry> entries = m_Log.Entries;
+		if( entries.Count == 0 )
 		{
 			return string.Empty;
 		}
 
-		StringBuilder builder = new StringBuilder( m_Log.Entries.Count * 64 );
+		StringBuilder builder = new StringBuilder( entries.Count * 64 );
 
-		for( int i = 0; i < m_Log.Entries.Count; i++ )
+		for( int i = 0; i < entries.Count; i++ )
 		{
-			LogEntry entry = m_Log.Entries[i];
+			LogEntry entry = entries[i];
 
 			if( i > 0 )
 			{

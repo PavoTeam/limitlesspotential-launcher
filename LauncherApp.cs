@@ -35,9 +35,9 @@ internal sealed class LauncherApp
 	private bool m_ReleaseCheckStarted;
 	private bool m_WasSignedIn;
 
-	public LauncherApp()
+	public LauncherApp( bool echoToConsole = false )
 	{
-		Log = new LauncherLog();
+		Log = new LauncherLog( echoToConsole );
 		GitHub = new GitHubAuth( new GitHubTokenStore() );
 		GitHubReleases = new GitHubReleaseCatalog( GitHub );
 		Packages = new PackageCatalog( GitHub, GitHubReleases );

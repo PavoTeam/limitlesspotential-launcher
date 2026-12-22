@@ -49,6 +49,12 @@ internal interface ITool
 	string[]? GetLabel();
 
 	/// <summary>
+	/// Optional CLI parameters / UI options of this tool.
+	/// </summary>
+	/// <returns>Null if the tool takes no arguments; otherwise one <see cref="ToolArgument"/> per parameter.</returns>
+	ToolArgument[]? GetArguments();
+
+	/// <summary>
 	/// Execute the tool. args contains the tool arguments (CLI: arguments after the tool name; UI: options built by the panel).
 	/// In UI this runs async in a moveable popup; closing the popup cancels the token.
 	/// </summary>
