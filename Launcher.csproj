@@ -32,6 +32,19 @@ public static class g_ProjectInfo
     </ItemGroup>
   </Target>
 
+  <!-- HelloWorldTool is only compiled when launched through scripts/launcher/run.py -->
+  <PropertyGroup>
+    <IncludeTestTools Condition="'$(IncludeTestTools)' == ''">false</IncludeTestTools>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Remove="tools\HelloWorldTool.cs" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(IncludeTestTools)' == 'true'">
+    <Compile Include="tools\HelloWorldTool.cs" />
+  </ItemGroup>
+
   <ItemGroup>
     <Compile Include="..\utils\SemanticVersion.cs">
       <Link>SemanticVersion.cs</Link>
