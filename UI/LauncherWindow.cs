@@ -108,10 +108,7 @@ internal sealed class LauncherWindow
 
 		if( ImGui.IsItemDeactivatedAfterEdit() )
 		{
-			m_App.Packages.SetGameDirectory( halfLifeDirectory );
-			m_App.Log.Add( $"Game directory: {halfLifeDirectory}",
-				GameLocator.FindExecutable( halfLifeDirectory ) is not null ? LogLevel.Info : LogLevel.Warning
-			);
+			m_App.SetHalfLifeDirectory( halfLifeDirectory );
 		}
 
 		ImGui.SameLine();

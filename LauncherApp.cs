@@ -35,9 +35,10 @@ internal sealed class LauncherApp
 	private bool m_ReleaseCheckStarted;
 	private bool m_WasSignedIn;
 
-	public LauncherApp( bool echoToConsole = false )
+	public LauncherApp( bool echoToConsole = false, Cache? cache = null )
 	{
 		Log = new LauncherLog( echoToConsole );
+		Cache = cache ?? new Cache( null, Log );
 		GitHub = new GitHubAuth( new GitHubTokenStore() );
 		GitHubReleases = new GitHubReleaseCatalog( GitHub );
 		Packages = new PackageCatalog( GitHub, GitHubReleases );
@@ -46,6 +47,8 @@ internal sealed class LauncherApp
 	}
 
 	public LauncherLog Log { get; }
+
+	public Cache Cache { get; }
 
 	public GitHubAuth GitHub { get; }
 
@@ -129,7 +132,17 @@ internal sealed class LauncherApp
 
 		if( string.IsNullOrWhiteSpace( HalfLifeDirectory ) )
 		{
+			HalfLifeDirectory = Cache.InstallationPath;
+		}
+
+		if( string.IsNullOrWhiteSpace( HalfLifeDirectory ) )
+		{
 			HalfLifeDirectory = Utils.Steam.Path.Game( "Half-Life" );
+
+			if( Cache.TrySetInstallationPath( HalfLifeDirectory ) )
+			{
+				HalfLifeDirectory = Cache.InstallationPath;
+			}
 		}
 
 		Packages.SetGameDirectory( HalfLifeDirectory );
@@ -148,6 +161,24 @@ internal sealed class LauncherApp
 		{
 			Log.Warning( "Half-Life was not auto-detected. Select the game folder manually." );
 		}
+	}
+
+	/// <summary>
+	/// Applies a game directory chosen by the user (UI or CLI). Valid directories are
+	/// cached in settings.json; invalid ones are still applied to the current session.
+	/// </summary>
+	public bool SetHalfLifeDirectory( string? path )
+	{
+		bool valid = Cache.TrySetInstallationPath( path );
+		HalfLifeDirectory = valid ? Cache.InstallationPath : path;
+		Packages.SetGameDirectory( HalfLifeDirectory );
+
+		if( !valid && !string.IsNullOrWhiteSpace( path ) )
+		{
+			Log.Warning( $"No {string.Join( " or ", GameLocator.Executables )} was found in: {path}" );
+		}
+
+		return valid;
 	}
 
 	public void SuspendForGameRun()

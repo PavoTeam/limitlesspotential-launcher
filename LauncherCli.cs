@@ -224,7 +224,7 @@ internal static class LauncherCli
 		string? gameDir = GetOption( args, "--game" );
 		if( !string.IsNullOrWhiteSpace( gameDir ) )
 		{
-			app.HalfLifeDirectory = gameDir;
+			app.SetHalfLifeDirectory( gameDir );
 		}
 
 		app.DetectHalfLifeDirectory();
@@ -300,7 +300,7 @@ internal static class LauncherCli
 
 		if( !string.IsNullOrWhiteSpace( gameDir ) )
 		{
-			app.HalfLifeDirectory = gameDir;
+			app.SetHalfLifeDirectory( gameDir );
 		}
 
 		app.DetectHalfLifeDirectory();

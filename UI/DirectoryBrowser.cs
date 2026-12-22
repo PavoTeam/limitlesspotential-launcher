@@ -140,8 +140,7 @@ internal sealed class DirectoryBrowser
 
 		if( ImGui.Button( "Select this folder" ) )
 		{
-			m_App.HalfLifeDirectory = m_Path;
-			m_App.Packages.SetGameDirectory( m_Path );
+			m_App.SetHalfLifeDirectory( m_Path );
 			m_App.Log.Print( $"Game directory set to {m_App.HalfLifeDirectory}" );
 			m_Visible = false;
 			ImGui.CloseCurrentPopup();

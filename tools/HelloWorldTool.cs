@@ -113,7 +113,21 @@ internal sealed class HelloWorldTool : ITool
 			}
 		}
 
+		// Example: tool settings stored as an object in Cache.Json["helloworld"].
+		HelloWorldConfig config = app.Cache.GetObject( "helloworld", new HelloWorldConfig() );
+		config.Name = name;
+		config.Upper = upper;
+		config.Exclaim = exclaim;
+		app.Cache.SetObject( "helloworld", config );
+
 		app.Log.Success( $"[helloworld] Done ({repeat} greeting(s), delay={delay.ToString( "R", System.Globalization.CultureInfo.InvariantCulture )}s, upper={upper}, exclaim={exclaim})." );
 		return 0;
+	}
+
+	private sealed class HelloWorldConfig
+	{
+		public string Name { get; set; } = "world";
+		public bool Upper { get; set; }
+		public bool Exclaim { get; set; } = true;
 	}
 }

@@ -49,15 +49,22 @@ internal static class Program
 
 		LauncherApp app = new LauncherApp( echoToConsole: args.Length > 0 );
 
-		if( args.Length > 0 )
+		try
 		{
-			return LauncherCli.Run( app, args );
-		}
+			if( args.Length > 0 )
+			{
+				return LauncherCli.Run( app, args );
+			}
 
-		app.Log.Print( $"Launcher {g_ProjectInfo.Version} starting on {RuntimeInformation.OSDescription} ({RuntimeInformation.ProcessArchitecture})." );
-		using Discord discord = new Discord();
-		UI.LauncherWindowHost.Run( app );
-		return 0;
+			app.Log.Print( $"Launcher {g_ProjectInfo.Version} starting on {RuntimeInformation.OSDescription} ({RuntimeInformation.ProcessArchitecture})." );
+			using Discord discord = new Discord();
+			UI.LauncherWindowHost.Run( app );
+			return 0;
+		}
+		finally
+		{
+			app.Cache.Save();
+		}
 	}
 
 	/// <summary>
