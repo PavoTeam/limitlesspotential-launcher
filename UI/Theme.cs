@@ -29,10 +29,14 @@ namespace Launcher.UI;
 
 internal static class Theme
 {
-	public static readonly Vector4 WarningColor = new( 1f, 0.75f, 0.25f, 1f );
-	public static readonly Vector4 ErrorColor = new( 1f, 0.35f, 0.35f, 1f );
-	public static readonly Vector4 SuccessColor = new( 0.55f, 0.85f, 0.55f, 1f );
-	public static readonly Vector4 InfoColor = new( 0.80f, 0.80f, 0.84f, 1f );
+	public static readonly Vector4 PrintColor = LogLevelColors.PrintColor;
+	public static readonly Vector4 TraceColor = LogLevelColors.TraceColor;
+	public static readonly Vector4 DebugColor = LogLevelColors.DebugColor;
+	public static readonly Vector4 InfoColor = LogLevelColors.InfoColor;
+	public static readonly Vector4 SuccessColor = LogLevelColors.SuccessColor;
+	public static readonly Vector4 WarningColor = LogLevelColors.WarningColor;
+	public static readonly Vector4 ErrorColor = LogLevelColors.ErrorColor;
+	public static readonly Vector4 CriticalColor = LogLevelColors.CriticalColor;
 	public static readonly Vector4 InvalidFrameColor = new( 0.42f, 0.12f, 0.12f, 1f );
 	public static readonly Vector4 InvalidFrameHoveredColor = new( 0.50f, 0.15f, 0.15f, 1f );
 	public static readonly Vector4 InvalidFrameActiveColor = new( 0.56f, 0.18f, 0.18f, 1f );
@@ -43,14 +47,5 @@ internal static class Theme
 	public static readonly Vector4 UpdateButtonHoveredColor = new( 0.20f, 0.41f, 0.62f, 1f );
 	public static readonly Vector4 UpdateButtonActiveColor = new( 0.24f, 0.48f, 0.72f, 1f );
 
-	public static Vector4 GetLogColor( LogLevel level )
-	{
-		return level switch
-		{
-			LogLevel.Success => SuccessColor,
-			LogLevel.Warning => WarningColor,
-			LogLevel.Error => ErrorColor,
-			_ => InfoColor
-		};
-	}
+	public static Vector4 GetLogColor( LogLevel level ) => LogLevelColors.Get( level );
 }

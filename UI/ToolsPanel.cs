@@ -182,7 +182,7 @@ internal sealed class ToolsPanel
 			catch( Exception ex )
 			{
 				run.Complete( 1, ex.Message );
-				m_App.Log.Add( $"[tool:{run.Tool.GetName()}] {ex}", LogLevel.Error );
+				m_App.Log.Error( $"[tool:{run.Tool.GetName()}] {ex}" );
 			}
 		} );
 	}

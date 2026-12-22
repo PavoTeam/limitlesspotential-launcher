@@ -61,8 +61,8 @@ internal static class LauncherWindowHost
 			out GraphicsDevice graphicsDevice
 		);
 
-		app.Log.Add( $"Window created ({window.Width}x{window.Height})." );
-		app.Log.Add( $"Graphics backend: {graphicsDevice.BackendType}." );
+		app.Log.Print( $"Window created ({window.Width}x{window.Height})." );
+		app.Log.Print( $"Graphics backend: {graphicsDevice.BackendType}." );
 
 		using GraphicsDevice graphicsDeviceLifetime = graphicsDevice;
 		using CommandList commandList = graphicsDevice.ResourceFactory.CreateCommandList();
@@ -107,7 +107,7 @@ internal static class LauncherWindowHost
 			{
 				monitoredGameProcess = app.PendingGameProcess;
 				app.PendingGameProcess = null;
-				app.Log.Add( "Suspending launcher data and minimizing while game is running." );
+				app.Log.Print( "Suspending launcher data and minimizing while game is running." );
 
 				try
 				{
@@ -116,7 +116,7 @@ internal static class LauncherWindowHost
 				}
 				catch( Exception ex )
 				{
-					app.Log.Add( $"Could not suspend launcher data: {ex.Message}", LogLevel.Warning );
+					app.Log.Warning( $"Could not suspend launcher data: {ex.Message}" );
 				}
 
 				try
@@ -125,7 +125,7 @@ internal static class LauncherWindowHost
 				}
 				catch( Exception ex )
 				{
-					app.Log.Add( $"Could not minimize launcher window: {ex.Message}", LogLevel.Warning );
+					app.Log.Warning( $"Could not minimize launcher window: {ex.Message}" );
 				}
 			}
 
@@ -135,7 +135,7 @@ internal static class LauncherWindowHost
 				{
 					if( monitoredGameProcess.HasExited )
 					{
-						app.Log.Add( "Game exited; restoring launcher window.", LogLevel.Success );
+						app.Log.Success( "Game exited; restoring launcher window." );
 						monitoredGameProcess.Dispose();
 						monitoredGameProcess = null;
 						try
@@ -144,7 +144,7 @@ internal static class LauncherWindowHost
 						}
 						catch( Exception ex )
 						{
-							app.Log.Add( $"Could not restore launcher window: {ex.Message}", LogLevel.Warning );
+							app.Log.Warning( $"Could not restore launcher window: {ex.Message}" );
 						}
 
 						if( launcherSuspendedForGame )
@@ -156,7 +156,7 @@ internal static class LauncherWindowHost
 							}
 							catch( Exception ex )
 							{
-								app.Log.Add( $"Could not resume launcher data: {ex.Message}", LogLevel.Warning );
+								app.Log.Warning( $"Could not resume launcher data: {ex.Message}" );
 							}
 						}
 					}

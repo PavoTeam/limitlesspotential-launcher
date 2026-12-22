@@ -75,7 +75,7 @@ internal sealed class LauncherApp
 		if( Packages.RestartRequested )
 		{
 			ExitRequested = true;
-			Log.Add( "Restarting the launcher to apply the update.", LogLevel.Info );
+			Log.Info( "Restarting the launcher to apply the update." );
 			return;
 		}
 
@@ -138,15 +138,15 @@ internal sealed class LauncherApp
 
 		if( executablePath is not null )
 		{
-			Log.Add( $"Half-Life auto-detected: {executablePath}", LogLevel.Success );
+			Log.Success( $"Half-Life auto-detected: {executablePath}" );
 		}
 		else if( !string.IsNullOrWhiteSpace( HalfLifeDirectory ) )
 		{
-			Log.Add( $"Steam folder found but no Half-Life executable in: {HalfLifeDirectory}", LogLevel.Warning );
+			Log.Warning( $"Steam folder found but no Half-Life executable in: {HalfLifeDirectory}" );
 		}
 		else
 		{
-			Log.Add( "Half-Life was not auto-detected. Select the game folder manually.", LogLevel.Warning );
+			Log.Warning( "Half-Life was not auto-detected. Select the game folder manually." );
 		}
 	}
 

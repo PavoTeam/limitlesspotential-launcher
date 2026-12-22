@@ -72,7 +72,7 @@ internal sealed class HelloWorldTool : ITool
 	{
 		if( !ToolArgumentParser.TryParse( s_Arguments, args, out Dictionary<string, object> values, out string? error ) )
 		{
-			app.Log.Add( $"[helloworld] {error}", LogLevel.Error );
+			app.Log.Error( $"[helloworld] {error}" );
 			return 2;
 		}
 
@@ -84,13 +84,13 @@ internal sealed class HelloWorldTool : ITool
 
 		if( repeat < 0 )
 		{
-			app.Log.Add( "[helloworld] --repeat must be >= 0.", LogLevel.Error );
+			app.Log.Error( "[helloworld] --repeat must be >= 0." );
 			return 2;
 		}
 
 		if( delay < 0 )
 		{
-			app.Log.Add( "[helloworld] --delay must be >= 0.", LogLevel.Error );
+			app.Log.Error( "[helloworld] --delay must be >= 0." );
 			return 2;
 		}
 
@@ -105,7 +105,7 @@ internal sealed class HelloWorldTool : ITool
 		for( int i = 0; i < repeat; i++ )
 		{
 			cancellationToken.ThrowIfCancellationRequested();
-			app.Log.Add( $"[helloworld] {greeting}" );
+			app.Log.Print( $"[helloworld] {greeting}" );
 
 			if( delay > 0 && i + 1 < repeat )
 			{
@@ -113,7 +113,7 @@ internal sealed class HelloWorldTool : ITool
 			}
 		}
 
-		app.Log.Add( $"[helloworld] Done ({repeat} greeting(s), delay={delay.ToString( "R", System.Globalization.CultureInfo.InvariantCulture )}s, upper={upper}, exclaim={exclaim}).", LogLevel.Success );
+		app.Log.Success( $"[helloworld] Done ({repeat} greeting(s), delay={delay.ToString( "R", System.Globalization.CultureInfo.InvariantCulture )}s, upper={upper}, exclaim={exclaim})." );
 		return 0;
 	}
 }

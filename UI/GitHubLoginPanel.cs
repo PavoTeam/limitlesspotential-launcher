@@ -98,7 +98,7 @@ internal sealed class GitHubLoginPanel
 
 			ImGui.SetClipboardText( userCode );
 			UrlLauncher.Open( m_App, verificationUri ?? DeviceLoginUrl );
-			m_App.Log.Add( "GitHub device code copied to the clipboard and opened in the browser." );
+			m_App.Log.Print( "GitHub device code copied to the clipboard and opened in the browser." );
 		}
 
 		ImGui.TextUnformatted( "GitHub" );
@@ -115,7 +115,7 @@ internal sealed class GitHubLoginPanel
 			if( ImGui.Button( "Copy code##github" ) )
 			{
 				ImGui.SetClipboardText( userCode );
-				m_App.Log.Add( "GitHub device code copied to the clipboard." );
+				m_App.Log.Print( "GitHub device code copied to the clipboard." );
 			}
 
 			ImGui.SameLine();

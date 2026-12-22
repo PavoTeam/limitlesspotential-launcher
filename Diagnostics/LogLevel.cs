@@ -26,8 +26,13 @@ namespace Launcher.Diagnostics;
 
 internal enum LogLevel
 {
+	/// <summary>Plain message written with Log.Print (white).</summary>
+	None,
+	Trace,
+	Debug,
 	Info,
 	Success,
 	Warning,
-	Error
+	Error,
+	Critical
 }

@@ -44,14 +44,14 @@ internal static class LauncherCli
 			case "-h":
 			case "/?":
 			{
-				app.Log.Add( BuildHelp() );
+				app.Log.Print( BuildHelp() );
 				return 0;
 			}
 			case "version":
 			case "--version":
 			case "-v":
 			{
-				app.Log.Add( g_ProjectInfo.Version.ToString() );
+				app.Log.Print( g_ProjectInfo.Version.ToString() );
 				return 0;
 			}
 			case "detect":
@@ -78,8 +78,8 @@ internal static class LauncherCli
 			return RunTool( app, tool, args.Skip( 1 ).ToArray() );
 		}
 
-		app.Log.Add( $"Unknown command: {args[0]}", LogLevel.Error );
-		app.Log.Add( BuildHelp(), LogLevel.Warning );
+		app.Log.Error( $"Unknown command: {args[0]}" );
+		app.Log.Warning( BuildHelp() );
 		return 2;
 	}
 
@@ -147,7 +147,7 @@ internal static class LauncherCli
 
 		if( definitions is not null && rawArgs.Any( arg => arg is "--help" or "-h" or "/?" ) )
 		{
-			app.Log.Add( BuildToolHelp( tool, definitions ) );
+			app.Log.Print( BuildToolHelp( tool, definitions ) );
 			return 0;
 		}
 
@@ -157,9 +157,9 @@ internal static class LauncherCli
 		{
 			if( !ToolArgumentParser.TryParse( definitions, rawArgs, out Dictionary<string, object> values, out string? error ) )
 			{
-				app.Log.Add( $"[tool:{tool.GetName()}] {error}", LogLevel.Error );
+				app.Log.Error( $"[tool:{tool.GetName()}] {error}" );
 				string name = "--" + ToolUtil.NormalizeCliName( tool.GetCLIName() ?? tool.GetName() );
-				app.Log.Add( $"Use 'LPLauncher {name} --help' for available options.", LogLevel.Warning );
+				app.Log.Warning( $"Use 'LPLauncher {name} --help' for available options." );
 				return 2;
 			}
 
@@ -168,7 +168,7 @@ internal static class LauncherCli
 		}
 		else if( rawArgs.Length > 0 )
 		{
-			app.Log.Add( $"[tool:{tool.GetName()}] This tool takes no arguments: {string.Join( " ", rawArgs )}", LogLevel.Error );
+			app.Log.Error( $"[tool:{tool.GetName()}] This tool takes no arguments: {string.Join( " ", rawArgs )}" );
 			return 2;
 		}
 
@@ -188,7 +188,7 @@ internal static class LauncherCli
 		}
 		catch( OperationCanceledException )
 		{
-			app.Log.Add( "Cancelled.", LogLevel.Warning );
+			app.Log.Warning( "Cancelled." );
 			return 130;
 		}
 		finally
@@ -207,15 +207,15 @@ internal static class LauncherCli
 			string? executable = GameLocator.FindExecutable( directory );
 			if( executable is not null )
 			{
-				app.Log.Add( executable );
+				app.Log.Print( executable );
 				return 0;
 			}
 
-			app.Log.Add( $"Steam folder found but no Half-Life executable in: {directory}", LogLevel.Warning );
+			app.Log.Warning( $"Steam folder found but no Half-Life executable in: {directory}" );
 			return 1;
 		}
 
-		app.Log.Add( "Half-Life was not detected.", LogLevel.Error );
+		app.Log.Error( "Half-Life was not detected." );
 		return 1;
 	}
 
@@ -239,7 +239,7 @@ internal static class LauncherCli
 
 		if( app.Packages.Error is { } error )
 		{
-			app.Log.Add( error, LogLevel.Error );
+			app.Log.Error( error );
 			return 1;
 		}
 
@@ -247,7 +247,7 @@ internal static class LauncherCli
 		{
 			string latest = status.LatestRelease is null ? "-" : status.LatestText;
 			string marker = status.IsUpdateAvailable ? "*" : " ";
-			app.Log.Add( $"{marker} {status.Name}\tinstalled={status.InstalledText}\tlatest={latest}" );
+			app.Log.Print( $"{marker} {status.Name}\tinstalled={status.InstalledText}\tlatest={latest}" );
 		}
 
 		return 0;
@@ -267,10 +267,10 @@ internal static class LauncherCli
 		IReadOnlyList<ReleaseEntry> releases = app.GitHubReleases.Releases;
 		if( releases.Count == 0 )
 		{
-			app.Log.Add( "No releases loaded." );
+			app.Log.Print( "No releases loaded." );
 			if( app.GitHubReleases.Error is { } err )
 			{
-				app.Log.Add( err, LogLevel.Error );
+				app.Log.Error( err );
 				return 1;
 			}
 			return 0;
@@ -279,7 +279,7 @@ internal static class LauncherCli
 		foreach( ReleaseEntry entry in releases )
 		{
 			string channel = entry.IsInternal ? "internal" : "public";
-			app.Log.Add( $"{entry.PackageName}\t{entry.VersionText}\t{channel}\t{entry.TagText}" );
+			app.Log.Print( $"{entry.PackageName}\t{entry.VersionText}\t{channel}\t{entry.TagText}" );
 		}
 
 		return 0;
@@ -289,8 +289,8 @@ internal static class LauncherCli
 	{
 		if( args.Length < 2 )
 		{
-			app.Log.Add( "Missing package name.", LogLevel.Error );
-			app.Log.Add( "Usage: LPLauncher install <name> [--version X.Y.Z] [--game dir]", LogLevel.Warning );
+			app.Log.Error( "Missing package name." );
+			app.Log.Warning( "Usage: LPLauncher install <name> [--version X.Y.Z] [--game dir]" );
 			return 2;
 		}
 
@@ -326,7 +326,7 @@ internal static class LauncherCli
 
 		if( status is null )
 		{
-			app.Log.Add( $"Unknown package: {packageName}", LogLevel.Error );
+			app.Log.Error( $"Unknown package: {packageName}" );
 			return 1;
 		}
 
@@ -339,7 +339,7 @@ internal static class LauncherCli
 		{
 			if( !PackageVersion.TryParse( versionText, out int[] wanted ) )
 			{
-				app.Log.Add( $"Invalid version: {versionText}", LogLevel.Error );
+				app.Log.Error( $"Invalid version: {versionText}" );
 				return 2;
 			}
 
@@ -355,22 +355,22 @@ internal static class LauncherCli
 
 		if( entry is null )
 		{
-			app.Log.Add( $"No release found for {packageName}.", LogLevel.Error );
+			app.Log.Error( $"No release found for {packageName}." );
 			return 1;
 		}
 
-		app.Log.Add( $"Installing {entry.PackageName} {entry.VersionText} ({entry.ChannelText})..." );
+		app.Log.Print( $"Installing {entry.PackageName} {entry.VersionText} ({entry.ChannelText})..." );
 		app.Packages.InstallRelease( entry, status.Description );
 		WaitFor( () => !app.Packages.IsInstalling );
 		Drain( app );
 
 		if( app.Packages.InstallFailed )
 		{
-			app.Log.Add( app.Packages.InstallMessage ?? "Installation failed.", LogLevel.Error );
+			app.Log.Error( app.Packages.InstallMessage ?? "Installation failed." );
 			return 1;
 		}
 
-		app.Log.Add( app.Packages.InstallMessage ?? "Done.", LogLevel.Success );
+		app.Log.Success( app.Packages.InstallMessage ?? "Done." );
 		return 0;
 	}
 

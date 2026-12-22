@@ -75,22 +75,7 @@ internal sealed class ConsolePanel
 			string line = $"[{entry.Time:HH:mm:ss}] {entry.Message}";
 			string id = $"log_{i}";
 
-			if( entry.Level == LogLevel.Success )
-			{
-				ImGui.SelectableTextColored( line, Theme.SuccessColor, id );
-			}
-			else if( entry.Level == LogLevel.Warning )
-			{
-				ImGui.SelectableTextColored( line, Theme.WarningColor, id );
-			}
-			else if( entry.Level == LogLevel.Error )
-			{
-				ImGui.SelectableTextColored( line, Theme.ErrorColor, id );
-			}
-			else
-			{
-				ImGui.SelectableText( line, id );
-			}
+			ImGui.SelectableTextColored( line, Theme.GetLogColor( entry.Level ), id );
 		}
 
 		int contentHash = HashCode.Combine( entries.Count, entries.Count > 0 ? entries[^1].GetHashCode() : 0 );

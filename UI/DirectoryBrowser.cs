@@ -142,7 +142,7 @@ internal sealed class DirectoryBrowser
 		{
 			m_App.HalfLifeDirectory = m_Path;
 			m_App.Packages.SetGameDirectory( m_Path );
-			m_App.Log.Add( $"Game directory set to {m_App.HalfLifeDirectory}" );
+			m_App.Log.Print( $"Game directory set to {m_App.HalfLifeDirectory}" );
 			m_Visible = false;
 			ImGui.CloseCurrentPopup();
 		}
@@ -151,7 +151,7 @@ internal sealed class DirectoryBrowser
 
 		if( ImGui.Button( "Cancel" ) )
 		{
-			m_App.Log.Add( "Directory selection cancelled." );
+			m_App.Log.Print( "Directory selection cancelled." );
 			m_Visible = false;
 			ImGui.CloseCurrentPopup();
 		}
@@ -164,7 +164,7 @@ internal sealed class DirectoryBrowser
 		if( string.IsNullOrWhiteSpace( path ) )
 		{
 			m_Error = "Enter a directory path.";
-			m_App.Log.Add( m_Error, LogLevel.Warning );
+			m_App.Log.Warning( m_Error );
 			return;
 		}
 
@@ -177,14 +177,14 @@ internal sealed class DirectoryBrowser
 		catch( Exception error ) when( error is ArgumentException or NotSupportedException or PathTooLongException )
 		{
 			m_Error = error.Message;
-			m_App.Log.Add( $"Invalid directory path: {error.Message}", LogLevel.Warning );
+			m_App.Log.Warning( $"Invalid directory path: {error.Message}" );
 			return;
 		}
 
 		if( !Directory.Exists( fullPath ) )
 		{
 			m_Error = $"Directory not found: {fullPath}";
-			m_App.Log.Add( m_Error, LogLevel.Warning );
+			m_App.Log.Warning( m_Error );
 			return;
 		}
 
@@ -213,7 +213,7 @@ internal sealed class DirectoryBrowser
 		catch( Exception error ) when( error is IOException or UnauthorizedAccessException or ArgumentException )
 		{
 			m_Error = error.Message;
-			m_App.Log.Add( $"Could not read {m_Path}: {error.Message}", LogLevel.Warning );
+			m_App.Log.Warning( $"Could not read {m_Path}: {error.Message}" );
 		}
 	}
 }

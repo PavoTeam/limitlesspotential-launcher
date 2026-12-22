@@ -118,7 +118,7 @@ internal sealed class LauncherWindow
 		if( ImGui.Button( "Browse..." ) )
 		{
 			m_DirectoryBrowser.Open();
-			m_App.Log.Add( "Opening the directory browser." );
+			m_App.Log.Print( "Opening the directory browser." );
 		}
 
 		if( !directoryValid )

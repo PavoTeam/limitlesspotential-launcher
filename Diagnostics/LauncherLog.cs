@@ -35,7 +35,7 @@ internal sealed class LauncherLog
 	private readonly bool m_EchoToConsole;
 
 	/// <param name="echoToConsole">
-	/// When true (CLI mode), every log entry is also written to stdout/stderr.
+	/// When true (CLI mode), every log entry is also written to stdout/stderr with its level color.
 	/// When false (UI mode), entries are only kept for the UI console panel.
 	/// </param>
 	public LauncherLog( bool echoToConsole = false )
@@ -65,7 +65,8 @@ internal sealed class LauncherLog
 		}
 	}
 
-	public void Add( string message, LogLevel level = LogLevel.Info )
+	/// <summary>Core entry point, used when the level comes from a queue or variable.</summary>
+	public void Add( string message, LogLevel level )
 	{
 		lock( m_Lock )
 		{
@@ -83,6 +84,15 @@ internal sealed class LauncherLog
 		}
 	}
 
+	public void Print( string message ) => Add( message, LogLevel.None );
+	public void Trace( string message ) => Add( $"[Trace] {message}", LogLevel.Trace );
+	public void Debug( string message ) => Add( $"[Debug] {message}", LogLevel.Debug );
+	public void Info( string message ) => Add( $"[Info] {message}", LogLevel.Info );
+	public void Success( string message ) => Add( $"[Success] {message}", LogLevel.Success );
+	public void Warning( string message ) => Add( $"[Warning] {message}", LogLevel.Warning );
+	public void Error( string message ) => Add( $"[Error] {message}", LogLevel.Error );
+	public void Critical( string message ) => Add( $"[Critical] {message}", LogLevel.Critical );
+
 	public void Clear()
 	{
 		lock( m_Lock )
@@ -95,24 +105,36 @@ internal sealed class LauncherLog
 	{
 		lock( s_ConsoleLock )
 		{
-			switch( level )
+			bool isError = level is LogLevel.Critical or LogLevel.Error or LogLevel.Warning;
+			bool isRedirected = isError ? Console.IsErrorRedirected : Console.IsOutputRedirected;
+
+			if( isRedirected )
 			{
-				case LogLevel.Error:
-				{
-					Console.Error.WriteLine( message );
-					break;
-				}
-				case LogLevel.Warning:
-				{
-					Console.Error.WriteLine( $"[Warning] {message}" );
-					break;
-				}
-				default:
-				{
-					Console.WriteLine( message );
-					break;
-				}
+				WriteLine( message, isError );
+				return;
 			}
+
+			try
+			{
+				Console.ForegroundColor = LogLevelColors.GetConsoleColor( level );
+				WriteLine( message, isError );
+			}
+			finally
+			{
+				Console.ResetColor();
+			}
+		}
+	}
+
+	private static void WriteLine( string message, bool isError )
+	{
+		if( isError )
+		{
+			Console.Error.WriteLine( message );
+		}
+		else
+		{
+			Console.WriteLine( message );
 		}
 	}
 }

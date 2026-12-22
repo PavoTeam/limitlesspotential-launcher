@@ -36,7 +36,7 @@ internal static class GameLauncher
 		if( string.IsNullOrWhiteSpace( halfLifeDirectory ) )
 		{
 			statusMessage = "Select the Half-Life directory first.";
-			log.Add( statusMessage, LogLevel.Error );
+			log.Error( statusMessage );
 			return false;
 		}
 
@@ -45,11 +45,11 @@ internal static class GameLauncher
 		if( executablePath is null )
 		{
 			statusMessage = $"Could not find {string.Join( " or ", GameLocator.Executables )} in the selected directory.";
-			log.Add( statusMessage, LogLevel.Error );
+			log.Error( statusMessage );
 			return false;
 		}
 
-		log.Add( $"Launching: {executablePath}" );
+		log.Print( $"Launching: {executablePath}" );
 
 		try
 		{
@@ -65,12 +65,12 @@ internal static class GameLauncher
 			if( gameProcess is null )
 			{
 				statusMessage = "The game executable did not start.";
-				log.Add( statusMessage, LogLevel.Error );
+				log.Error( statusMessage );
 				return false;
 			}
 
 			statusMessage = "Half-Life launched.";
-			log.Add( statusMessage, LogLevel.Success );
+			log.Success( statusMessage );
 			return true;
 		}
 		catch( Exception error ) when( error is IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception )
@@ -78,7 +78,7 @@ internal static class GameLauncher
 			gameProcess?.Dispose();
 			gameProcess = null;
 			statusMessage = error.Message;
-			log.Add( $"Failed to launch Half-Life: {error.Message}", LogLevel.Error );
+			log.Error( $"Failed to launch Half-Life: {error.Message}" );
 			return false;
 		}
 	}

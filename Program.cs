@@ -54,7 +54,7 @@ internal static class Program
 			return LauncherCli.Run( app, args );
 		}
 
-		app.Log.Add( $"Launcher {g_ProjectInfo.Version} starting on {RuntimeInformation.OSDescription} ({RuntimeInformation.ProcessArchitecture})." );
+		app.Log.Print( $"Launcher {g_ProjectInfo.Version} starting on {RuntimeInformation.OSDescription} ({RuntimeInformation.ProcessArchitecture})." );
 		using Discord discord = new Discord();
 		UI.LauncherWindowHost.Run( app );
 		return 0;
