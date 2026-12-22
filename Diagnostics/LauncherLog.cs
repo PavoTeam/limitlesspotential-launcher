@@ -1,4 +1,4 @@
-/**
+﻿/**
 MIT License
 
 Copyright (c) 2026 Mikk155
@@ -28,24 +28,49 @@ internal sealed class LauncherLog
 {
 	private const int MaxEntries = 500;
 
+	private readonly object m_Lock = new();
 	private readonly List<LogEntry> m_Entries = new List<LogEntry>();
 
-	public IReadOnlyList<LogEntry> Entries => m_Entries;
+	public IReadOnlyList<LogEntry> Entries
+	{
+		get
+		{
+			lock( m_Lock )
+			{
+				return m_Entries.ToArray();
+			}
+		}
+	}
 
-	public int Count => m_Entries.Count;
+	public int Count
+	{
+		get
+		{
+			lock( m_Lock )
+			{
+				return m_Entries.Count;
+			}
+		}
+	}
 
 	public void Add( string message, LogLevel level = LogLevel.Info )
 	{
-		m_Entries.Add( new LogEntry( DateTime.Now, level, message ) );
-
-		if( m_Entries.Count > MaxEntries )
+		lock( m_Lock )
 		{
-			m_Entries.RemoveRange( 0, m_Entries.Count - MaxEntries );
+			m_Entries.Add( new LogEntry( DateTime.Now, level, message ) );
+
+			if( m_Entries.Count > MaxEntries )
+			{
+				m_Entries.RemoveRange( 0, m_Entries.Count - MaxEntries );
+			}
 		}
 	}
 
 	public void Clear()
 	{
-		m_Entries.Clear();
+		lock( m_Lock )
+		{
+			m_Entries.Clear();
+		}
 	}
 }

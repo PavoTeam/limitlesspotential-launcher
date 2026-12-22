@@ -47,6 +47,7 @@ internal sealed class LauncherWindow
 	private readonly GitHubLoginPanel m_GitHubLoginPanel;
 	private readonly GitHubReleasesPanel m_GitHubReleasesPanel;
 	private readonly PackagesPanel m_PackagesPanel;
+	private readonly ToolsPanel m_ToolsPanel;
 
 	public LauncherWindow( LauncherApp app )
 	{
@@ -56,6 +57,7 @@ internal sealed class LauncherWindow
 		m_GitHubLoginPanel = new GitHubLoginPanel( app );
 		m_GitHubReleasesPanel = new GitHubReleasesPanel( app );
 		m_PackagesPanel = new PackagesPanel( app );
+		m_ToolsPanel = new ToolsPanel( app );
 	}
 
 	public void Draw()
@@ -171,6 +173,8 @@ internal sealed class LauncherWindow
 		m_GitHubReleasesPanel.Draw();
 		ImGui.Separator();
 		m_PackagesPanel.Draw();
+		ImGui.Separator();
+		m_ToolsPanel.Draw();
 		ImGui.EndChild();
 
 		ImGui.EndChild();

@@ -26,14 +26,11 @@ using Launcher.Auth;
 using Launcher.Diagnostics;
 using Launcher.Game;
 using Launcher.Packages;
-using Launcher.UI;
 
 namespace Launcher;
 
 internal sealed class LauncherApp
 {
-	private readonly LauncherWindow m_Window;
-
 	private bool m_HalfLifeDirectoryDetected;
 	private bool m_ReleaseCheckStarted;
 	private bool m_WasSignedIn;
@@ -44,7 +41,6 @@ internal sealed class LauncherApp
 		GitHub = new GitHubAuth( new GitHubTokenStore() );
 		GitHubReleases = new GitHubReleaseCatalog( GitHub );
 		Packages = new PackageCatalog( GitHub, GitHubReleases );
-		m_Window = new LauncherWindow( this );
 
 		GitHub.RestoreSession();
 	}
@@ -67,7 +63,10 @@ internal sealed class LauncherApp
 
 	public System.Diagnostics.Process? PendingGameProcess { get; set; }
 
-	public void Draw()
+	/// <summary>
+	/// Advances launcher state without rendering any UI.
+	/// </summary>
+	public void Update()
 	{
 		GitHub.DrainMessages( Log );
 		GitHubReleases.DrainMessages( Log );
@@ -84,7 +83,6 @@ internal sealed class LauncherApp
 
 		DetectHalfLifeDirectory();
 		Packages.EnsureLoaded();
-		m_Window.Draw();
 	}
 
 	private void UpdateReleaseCatalog()
