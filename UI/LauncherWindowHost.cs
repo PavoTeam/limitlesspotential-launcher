@@ -78,7 +78,9 @@ internal static class LauncherWindowHost
 			imguiRenderer.WindowResized( window.Width, window.Height );
 		};
 
-		LauncherWindow ui = new LauncherWindow( app );
+		ToolDialogService dialogs = new ToolDialogService();
+		app.Dialogs = dialogs;
+		LauncherWindow ui = new LauncherWindow( app, dialogs );
 
 		Stopwatch stopwatch = Stopwatch.StartNew();
 		TimeSpan previousFrameTime = stopwatch.Elapsed;
@@ -190,5 +192,7 @@ internal static class LauncherWindowHost
 		}
 
 		graphicsDevice.WaitForIdle();
+		dialogs.CancelAll();
+		app.Dialogs = null;
 	}
 }

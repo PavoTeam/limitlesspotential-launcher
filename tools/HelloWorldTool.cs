@@ -22,6 +22,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 **/
 
+using System.Text;
 using Launcher.Diagnostics;
 using Launcher.Models;
 
@@ -55,14 +56,27 @@ internal sealed class HelloWorldTool : ITool
 			"exclaim",
 			ToolArgumentType.Bool,
 			true,
-			"Add an exclamation mark at the end (bool -> checkbox)." )
+			"Add an exclamation mark at the end (bool -> checkbox)." ),
+		new ToolArgument(
+			"input",
+			ToolArgumentType.Path,
+			"",
+			"Optional file to read before writing output (file picker).",
+			pathKind: ToolPathKind.File,
+			pathMustExist: true ),
+		new ToolArgument(
+			"output-dir",
+			ToolArgumentType.Path,
+			"helloworld",
+			"Directory where output.txt will be written (folder picker).",
+			pathKind: ToolPathKind.Directory )
 	};
 
 	public string? GetCLIName() => "helloworld";
 
 	public string GetName() => "Hello World";
 
-	public string GetDescription() => "Test tool with typed options (string/int/float/bool).";
+	public string GetDescription() => "Test tool with typed options and path pickers.";
 
 	public string[]? GetLabel() => null;
 
@@ -81,6 +95,8 @@ internal sealed class HelloWorldTool : ITool
 		float delay = (float)values["delay"];
 		bool upper = (bool)values["upper"];
 		bool exclaim = (bool)values["exclaim"];
+		string input = (string)values["input"];
+		string outputDir = (string)values["output-dir"];
 
 		if( repeat < 0 )
 		{
@@ -94,6 +110,16 @@ internal sealed class HelloWorldTool : ITool
 			return 2;
 		}
 
+		if( !string.IsNullOrWhiteSpace( input ) && !ToolUtil.RequireFile( app, input ) )
+		{
+			return 1;
+		}
+
+		if( !await ToolUtil.EnsureDirectoryAsync( app, outputDir, cancellationToken ).ConfigureAwait( false ) )
+		{
+			return 1;
+		}
+
 		string suffix = exclaim ? "!" : string.Empty;
 		string greeting = $"Hello, {name}{suffix}";
 
@@ -102,15 +128,32 @@ internal sealed class HelloWorldTool : ITool
 			greeting = greeting.ToUpperInvariant();
 		}
 
+		List<string> lines = new List<string>();
+
 		for( int i = 0; i < repeat; i++ )
 		{
 			cancellationToken.ThrowIfCancellationRequested();
-			app.Log.Print( $"[helloworld] {greeting}" );
+			string line = $"[helloworld] {greeting}";
+			app.Log.Print( line );
+			lines.Add( line );
 
 			if( delay > 0 && i + 1 < repeat )
 			{
 				await Task.Delay( TimeSpan.FromSeconds( delay ), cancellationToken ).ConfigureAwait( false );
 			}
+		}
+
+		string outputFile = Path.Combine( ToolUtil.ResolvePath( outputDir ), "output.txt" );
+
+		try
+		{
+			await File.WriteAllLinesAsync( outputFile, lines, new UTF8Encoding( false ), cancellationToken ).ConfigureAwait( false );
+			app.Log.Info( $"[helloworld] Wrote {lines.Count} line(s) to {outputFile}" );
+		}
+		catch( Exception writeError ) when( writeError is IOException or UnauthorizedAccessException )
+		{
+			app.Log.Error( $"[helloworld] Could not write '{outputFile}': {writeError.Message}" );
+			return 1;
 		}
 
 		// Example: tool settings stored as an object in Cache.Json["helloworld"].

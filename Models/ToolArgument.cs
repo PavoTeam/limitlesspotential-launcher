@@ -31,7 +31,14 @@ internal enum ToolArgumentType
 	Bool,
 	Int,
 	Float,
-	String
+	String,
+	Path
+}
+
+internal enum ToolPathKind
+{
+	Directory,
+	File
 }
 
 /// <summary>
@@ -40,7 +47,14 @@ internal enum ToolArgumentType
 /// </summary>
 internal sealed class ToolArgument
 {
-	public ToolArgument( string name, ToolArgumentType type, object? defaultValue = null, string? description = null, string? label = null )
+	public ToolArgument(
+		string name,
+		ToolArgumentType type,
+		object? defaultValue = null,
+		string? description = null,
+		string? label = null,
+		ToolPathKind pathKind = ToolPathKind.Directory,
+		bool pathMustExist = false )
 	{
 		if( string.IsNullOrWhiteSpace( name ) )
 			throw new ArgumentException( "Argument name cannot be empty.", nameof( name ) );
@@ -50,6 +64,8 @@ internal sealed class ToolArgument
 		DefaultValue = defaultValue is null ? DefaultFor( type ) : Coerce( type, defaultValue );
 		Description = description ?? string.Empty;
 		Label = string.IsNullOrWhiteSpace( label ) ? Name : label!;
+		PathKind = pathKind;
+		PathMustExist = pathMustExist;
 	}
 
 	/// <summary>CLI flag name (without leading dashes), e.g. "repeat" for --repeat.</summary>
@@ -66,12 +82,22 @@ internal sealed class ToolArgument
 	/// <summary>Description shown in CLI help and as UI tooltip on hover.</summary>
 	public string Description { get; }
 
+	/// <summary>For Path arguments: whether the browser picks folders or files.</summary>
+	public ToolPathKind PathKind { get; }
+
+	/// <summary>
+	/// For Path arguments: if true, the UI highlights the field when the path is missing.
+	/// Leave false when the tool is expected to create the path itself.
+	/// </summary>
+	public bool PathMustExist { get; }
+
 	public string TypeName => Type switch
 	{
 		ToolArgumentType.Bool => "bool",
 		ToolArgumentType.Int => "int",
 		ToolArgumentType.Float => "float",
 		ToolArgumentType.String => "string",
+		ToolArgumentType.Path => PathKind == ToolPathKind.File ? "file" : "dir",
 		_ => Type.ToString().ToLowerInvariant()
 	};
 
@@ -83,6 +109,7 @@ internal sealed class ToolArgument
 		ToolArgumentType.Int => 0,
 		ToolArgumentType.Float => 0f,
 		ToolArgumentType.String => string.Empty,
+		ToolArgumentType.Path => string.Empty,
 		_ => throw new ArgumentOutOfRangeException( nameof( type ) )
 	};
 
@@ -100,6 +127,7 @@ internal sealed class ToolArgument
 				return Convert.ToSingle( value, CultureInfo.InvariantCulture );
 
 			case ToolArgumentType.String:
+			case ToolArgumentType.Path:
 				return Convert.ToString( value, CultureInfo.InvariantCulture ) ?? string.Empty;
 
 			default:
@@ -139,6 +167,7 @@ internal sealed class ToolArgument
 				break;
 			}
 			case ToolArgumentType.String:
+			case ToolArgumentType.Path:
 			{
 				value = text;
 				return true;
@@ -264,8 +293,10 @@ internal static class ToolArgumentParser
 	public static string Describe( ToolArgument definition )
 	{
 		string defaults = $"default: {definition.FormatDefault()}";
+		string required = definition.Type == ToolArgumentType.Path && definition.PathMustExist ? ", must exist" : string.Empty;
+		string option = $"--{definition.Name} <{definition.TypeName}> ({defaults}{required})";
 		return string.IsNullOrWhiteSpace( definition.Description )
-			? $"--{definition.Name} <{definition.TypeName}> ({defaults})"
-			: $"--{definition.Name} <{definition.TypeName}> ({defaults}) - {definition.Description}";
+			? option
+			: $"{option} - {definition.Description}";
 	}
 }

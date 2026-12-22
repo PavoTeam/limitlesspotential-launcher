@@ -33,12 +33,16 @@ namespace Launcher.UI;
 internal sealed class ToolsPanel
 {
 	private readonly LauncherApp m_App;
+	private readonly ToolDialogService m_Dialogs;
+	private readonly PathBrowser m_PathBrowser;
 	private readonly List<ToolRun> m_Runs = new();
 	private int m_NextId;
 
-	public ToolsPanel( LauncherApp app )
+	public ToolsPanel( LauncherApp app, ToolDialogService dialogs )
 	{
 		m_App = app;
+		m_Dialogs = dialogs;
+		m_PathBrowser = new PathBrowser( app.Log, () => app.HalfLifeDirectory, "tools" );
 	}
 
 	public void Draw()
@@ -50,11 +54,15 @@ internal sealed class ToolsPanel
 		{
 			ImGui.TextDisabled( "No tools available." );
 			DrawRuns();
+			m_PathBrowser.Draw();
+			m_Dialogs.Draw();
 			return;
 		}
 
 		DrawToolMenu( tools );
 		DrawRuns();
+		m_PathBrowser.Draw();
+		m_Dialogs.Draw();
 	}
 
 	private void DrawToolMenu( IReadOnlyList<ITool> tools )
@@ -246,7 +254,7 @@ internal sealed class ToolsPanel
 		}
 	}
 
-	private static void DrawOptions( ToolRun run )
+	private void DrawOptions( ToolRun run )
 	{
 		if( run.Options is null )
 			return;
@@ -255,11 +263,14 @@ internal sealed class ToolsPanel
 		{
 			ToolArgument argument = option.Argument;
 			string id = "##toolopt_" + run.Id + "_" + argument.Name;
+			string tooltip = string.IsNullOrWhiteSpace( argument.Description )
+				? $"--{argument.Name} <{argument.TypeName}> (default: {argument.FormatDefault()})"
+				: $"{argument.Description}\n--{argument.Name} <{argument.TypeName}> (default: {argument.FormatDefault()})";
 
 			switch( argument.Type )
 			{
 				case ToolArgumentType.Bool:
-					{
+				{
 					ImGui.Checkbox( argument.Label + id, ref option.BoolValue );
 					break;
 				}
@@ -278,13 +289,53 @@ internal sealed class ToolsPanel
 					ImGui.InputText( argument.Label + id, ref option.TextValue, 1024 );
 					break;
 				}
+				case ToolArgumentType.Path:
+				{
+					string fullPath = Launcher.Tools.ToolUtil.ResolvePath( option.TextValue );
+					bool missing = argument.PathMustExist && !string.IsNullOrWhiteSpace( fullPath )
+						&& ( argument.PathKind == ToolPathKind.File ? !File.Exists( fullPath ) : !Directory.Exists( fullPath ) );
+
+					if( missing )
+					{
+						ImGui.PushStyleColor( ImGuiCol.FrameBg, Theme.InvalidFrameColor );
+						ImGui.PushStyleColor( ImGuiCol.FrameBgHovered, Theme.InvalidFrameHoveredColor );
+						ImGui.PushStyleColor( ImGuiCol.FrameBgActive, Theme.InvalidFrameActiveColor );
+					}
+
+					ImGui.SetNextItemWidth( -120f );
+					ImGui.InputText( argument.Label + id, ref option.TextValue, 1024 );
+
+					if( missing )
+					{
+						ImGui.PopStyleColor( 3 );
+					}
+
+					if( ImGui.IsItemHovered() )
+					{
+						ImGui.SetTooltip( tooltip );
+					}
+
+					ImGui.SameLine();
+
+					if( ImGui.SmallButton( "Browse..." + id ) )
+					{
+						PathBrowser.Mode mode = argument.PathKind == ToolPathKind.File
+							? PathBrowser.Mode.File
+							: PathBrowser.Mode.Directory;
+						m_PathBrowser.Open( mode, option.TextValue, value => option.TextValue = value );
+					}
+
+					if( missing )
+					{
+						ImGui.SelectableTextColored( $"Path does not exist: {option.TextValue}", Theme.WarningColor );
+					}
+
+					continue;
+				}
 			}
 
 			if( ImGui.IsItemHovered() )
 			{
-				string tooltip = string.IsNullOrWhiteSpace( argument.Description )
-					? $"--{argument.Name} <{argument.TypeName}> (default: {argument.FormatDefault()})"
-					: $"{argument.Description}\n--{argument.Name} <{argument.TypeName}> (default: {argument.FormatDefault()})";
 				ImGui.SetTooltip( tooltip );
 			}
 		}
@@ -377,6 +428,7 @@ internal sealed class ToolsPanel
 			ToolArgumentType.Int => IntValue,
 			ToolArgumentType.Float => FloatValue,
 			ToolArgumentType.String => TextValue,
+			ToolArgumentType.Path => TextValue,
 			_ => Argument.DefaultValue
 		};
 	}

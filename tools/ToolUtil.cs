@@ -22,6 +22,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 **/
 
+using Launcher.Diagnostics;
+
 namespace Launcher.Tools;
 
 /// <summary>
@@ -50,5 +52,84 @@ internal static class ToolUtil
 	{
 		return name.Trim().TrimStart( '-' ).ToLowerInvariant();
 	}
-}
 
+	/// <summary>Resolves relative paths against the launcher directory.</summary>
+	public static string ResolvePath( string path )
+	{
+		if( string.IsNullOrWhiteSpace( path ) )
+		{
+			return string.Empty;
+		}
+
+		try
+		{
+			return Path.GetFullPath( path, AppContext.BaseDirectory );
+		}
+		catch( Exception error ) when( error is ArgumentException or NotSupportedException or PathTooLongException )
+		{
+			return path;
+		}
+	}
+
+	/// <summary>
+	/// Ensures a directory exists. In UI mode, asks the user whether to create a missing
+	/// directory and awaits the answer; returning false means the tool should stop.
+	/// In CLI mode the directory is created directly.
+	/// </summary>
+	public static async Task<bool> EnsureDirectoryAsync( LauncherApp app, string path, CancellationToken cancellationToken = default )
+	{
+		string fullPath = ResolvePath( path );
+
+		if( string.IsNullOrWhiteSpace( fullPath ) )
+		{
+			app.Log.Error( "Directory path is empty." );
+			return false;
+		}
+
+		if( Directory.Exists( fullPath ) )
+		{
+			return true;
+		}
+
+		if( app.Dialogs is not null )
+		{
+			cancellationToken.ThrowIfCancellationRequested();
+			bool create = await app.Dialogs.ConfirmCreateDirectoryAsync( fullPath, cancellationToken ).ConfigureAwait( false );
+
+			if( !create )
+			{
+				app.Log.Warning( $"Directory creation declined: {fullPath}" );
+				return false;
+			}
+		}
+
+		try
+		{
+			Directory.CreateDirectory( fullPath );
+			app.Log.Info( $"Created directory: {fullPath}" );
+			return true;
+		}
+		catch( Exception error ) when( error is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or PathTooLongException )
+		{
+			app.Log.Error( $"Could not create directory '{fullPath}': {error.Message}" );
+			return false;
+		}
+	}
+
+	/// <summary>
+	/// Validates a file that a tool needs to read. Logs an error and returns false
+	/// when missing, so the tool can stop its execution.
+	/// </summary>
+	public static bool RequireFile( LauncherApp app, string path )
+	{
+		string fullPath = ResolvePath( path );
+
+		if( string.IsNullOrWhiteSpace( fullPath ) || !File.Exists( fullPath ) )
+		{
+			app.Log.Error( $"File not found: {( string.IsNullOrWhiteSpace( fullPath ) ? path : fullPath )}" );
+			return false;
+		}
+
+		return true;
+	}
+}

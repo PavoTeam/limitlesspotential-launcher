@@ -25,6 +25,7 @@ SOFTWARE.
 using Launcher.Auth;
 using Launcher.Diagnostics;
 using Launcher.Game;
+using Launcher.Models;
 using Launcher.Packages;
 
 namespace Launcher;
@@ -49,6 +50,9 @@ internal sealed class LauncherApp
 	public LauncherLog Log { get; }
 
 	public Cache Cache { get; }
+
+	/// <summary>Set by the UI host so background tools can ask interactive questions. Null in CLI mode.</summary>
+	public IToolDialogs? Dialogs { get; set; }
 
 	public GitHubAuth GitHub { get; }
 

@@ -43,21 +43,21 @@ internal sealed class LauncherWindow
 
 	private readonly LauncherApp m_App;
 	private readonly ConsolePanel m_Console;
-	private readonly DirectoryBrowser m_DirectoryBrowser;
+	private readonly PathBrowser m_PathBrowser;
 	private readonly GitHubLoginPanel m_GitHubLoginPanel;
 	private readonly GitHubReleasesPanel m_GitHubReleasesPanel;
 	private readonly PackagesPanel m_PackagesPanel;
 	private readonly ToolsPanel m_ToolsPanel;
 
-	public LauncherWindow( LauncherApp app )
+	public LauncherWindow( LauncherApp app, ToolDialogService dialogs )
 	{
 		m_App = app;
 		m_Console = new ConsolePanel( app.Log );
-		m_DirectoryBrowser = new DirectoryBrowser( app );
+		m_PathBrowser = new PathBrowser( app.Log, () => app.HalfLifeDirectory, "game" );
 		m_GitHubLoginPanel = new GitHubLoginPanel( app );
 		m_GitHubReleasesPanel = new GitHubReleasesPanel( app );
 		m_PackagesPanel = new PackagesPanel( app );
-		m_ToolsPanel = new ToolsPanel( app );
+		m_ToolsPanel = new ToolsPanel( app, dialogs );
 	}
 
 	public void Draw()
@@ -114,7 +114,7 @@ internal sealed class LauncherWindow
 		ImGui.SameLine();
 		if( ImGui.Button( "Browse..." ) )
 		{
-			m_DirectoryBrowser.Open();
+			m_PathBrowser.Open( PathBrowser.Mode.Directory, onSelected: path => m_App.SetHalfLifeDirectory( path ) );
 			m_App.Log.Print( "Opening the directory browser." );
 		}
 
@@ -178,7 +178,7 @@ internal sealed class LauncherWindow
 
 		m_Console.Draw( consoleHeight );
 
-		m_DirectoryBrowser.Draw();
+		m_PathBrowser.Draw();
 
 		ImGui.End();
 	}
