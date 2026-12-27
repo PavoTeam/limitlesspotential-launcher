@@ -106,14 +106,17 @@ internal static class ReleaseCatalogOptions
 		return string.Equals( packageName, LauncherPackage, StringComparison.OrdinalIgnoreCase );
 	}
 
-	public static string? Description( string packageName )
+	public static string? Description( string packageName, Diagnostics.Sentences? sentences = null )
 	{
+		string? Get( string key, string fallback )
+			=> sentences is not null ? sentences.Get( key, fallback ) : fallback;
+
 		return packageName.ToLowerInvariant() switch
 		{
-			GamePackage => "Game server and client libraries.",
-			LauncherPackage => "Launcher; ImGui interface for user-friendly introduction to our CLI tooling and game version control.",
-			EditorPackage => "HammerTime level editor.",
-			UnifiedPackage => "Unified SDK command line tools.",
+			GamePackage => Get( "desc.game", "Game server and client libraries." ),
+			LauncherPackage => Get( "desc.launcher", "Launcher; ImGui interface for user-friendly introduction to our CLI tooling and game version control." ),
+			EditorPackage => Get( "desc.editor", "HammerTime level editor." ),
+			UnifiedPackage => Get( "desc.unified", "Unified SDK command line tools." ),
 			_ => null
 		};
 	}

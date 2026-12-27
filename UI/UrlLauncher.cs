@@ -34,7 +34,7 @@ internal static class UrlLauncher
 	{
 		if( !Uri.TryCreate( url, UriKind.Absolute, out Uri? uri ) || uri.Scheme != Uri.UriSchemeHttps )
 		{
-			app.Log.Warning( $"Refusing to open a non-HTTPS URL: {url}" );
+			app.Log.Warning( "url.refuse_non_https", "Refusing to open a non-HTTPS URL: {0}", url );
 			return;
 		}
 
@@ -50,7 +50,7 @@ internal static class UrlLauncher
 		}
 		catch( Exception error ) when( error is Win32Exception or InvalidOperationException or IOException )
 		{
-			app.Log.Error( $"Could not open the browser: {error.Message}" );
+			app.Log.Error( "url.browser_failed", "Could not open the browser: {0}", error.Message );
 		}
 	}
 }

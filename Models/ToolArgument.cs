@@ -1,4 +1,4 @@
-﻿/**
+/**
 MIT License
 
 Copyright (c) 2026 Mikk155
@@ -23,6 +23,8 @@ SOFTWARE.
 **/
 
 using System.Globalization;
+
+using Launcher.Diagnostics;
 
 namespace Launcher.Models;
 
@@ -118,7 +120,7 @@ internal sealed class ToolArgument
 		switch( type )
 		{
 			case ToolArgumentType.Bool:
-				return value is bool b ? b : throw new ArgumentException( $"Default for '{value}' must be a bool.", nameof( value ) );
+				return value is bool b ? b : throw new ArgumentException( Sentences.FormatFallback( "Default for '{0}' must be a bool.", value ), nameof( value ) );
 
 			case ToolArgumentType.Int:
 				return Convert.ToInt32( value, CultureInfo.InvariantCulture );
@@ -209,7 +211,7 @@ internal static class ToolArgumentParser
 			string raw = args[i];
 			if( !raw.StartsWith( "--", StringComparison.Ordinal ) )
 			{
-				error = $"Unexpected argument: {raw}";
+				error = Sentences.FormatFallback( "Unexpected argument: {0}", raw );
 				return false;
 			}
 
@@ -240,7 +242,7 @@ internal static class ToolArgumentParser
 
 			if( definition is null )
 			{
-				error = $"Unknown option: --{token}";
+				error = Sentences.FormatFallback( "Unknown option: --{0}", token );
 				return false;
 			}
 
@@ -260,13 +262,13 @@ internal static class ToolArgumentParser
 			}
 			else
 			{
-				error = $"Missing value for --{definition.Name} ({definition.TypeName}).";
+				error = Sentences.FormatFallback( "Missing value for --{0} ({1}).", definition.Name, definition.TypeName );
 				return false;
 			}
 
 			if( !definition.TryParse( text, out object parsed ) )
 			{
-				error = $"Invalid value '{text}' for --{definition.Name}: expected {definition.TypeName}.";
+				error = Sentences.FormatFallback( "Invalid value '{0}' for --{1}: expected {2}.", text, definition.Name, definition.TypeName );
 				return false;
 			}
 
@@ -290,13 +292,23 @@ internal static class ToolArgumentParser
 		return serialized;
 	}
 
-	public static string Describe( ToolArgument definition )
+	public static string Describe( ToolArgument definition, Sentences? sentences = null )
 	{
-		string defaults = $"default: {definition.FormatDefault()}";
-		string required = definition.Type == ToolArgumentType.Path && definition.PathMustExist ? ", must exist" : string.Empty;
-		string option = $"--{definition.Name} <{definition.TypeName}> ({defaults}{required})";
-		return string.IsNullOrWhiteSpace( definition.Description )
-			? option
-			: $"{option} - {definition.Description}";
+		string defaults = sentences?.Get( "toolarg.default", "default: {0}", definition.FormatDefault() )
+			?? Sentences.FormatFallback( "default: {0}", definition.FormatDefault() );
+		string required = definition.Type == ToolArgumentType.Path && definition.PathMustExist
+			? sentences?.Get( "toolarg.must_exist", ", must exist" ) ?? ", must exist"
+			: string.Empty;
+		string option = sentences?.Get( "toolarg.option", "--{0} <{1}> ({2}{3})", definition.Name, definition.TypeName, defaults, required )
+			?? $"--{definition.Name} <{definition.TypeName}> ({defaults}{required})";
+
+		if( string.IsNullOrWhiteSpace( definition.Description ) )
+		{
+			return option;
+		}
+
+		string description = sentences?.Translate( definition.Description ) ?? definition.Description;
+		return sentences?.Get( "toolarg.description", "{0} - {1}", option, description )
+			?? $"{option} - {description}";
 	}
 }

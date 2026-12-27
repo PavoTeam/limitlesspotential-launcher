@@ -42,17 +42,17 @@ internal sealed class ToolsPanel
 	{
 		m_App = app;
 		m_Dialogs = dialogs;
-		m_PathBrowser = new PathBrowser( app.Log, () => app.HalfLifeDirectory, "tools" );
+		m_PathBrowser = new PathBrowser( app, () => app.HalfLifeDirectory, "tools" );
 	}
 
 	public void Draw()
 	{
-		ImGui.SelectableText( "Tools" );
+		ImGui.SelectableText( m_App.Sentences.Get( "tools.title", "Tools" ) );
 
 		IReadOnlyList<ITool> tools = ToolRegistry.All;
 		if( tools.Count == 0 )
 		{
-			ImGui.TextDisabled( "No tools available." );
+			ImGui.TextDisabled( m_App.Sentences.Get( "tools.none", "No tools available." ) );
 			DrawRuns();
 			m_PathBrowser.Draw();
 			m_Dialogs.Draw();
@@ -151,7 +151,7 @@ internal sealed class ToolsPanel
 
 		if( !string.IsNullOrWhiteSpace( tool.GetDescription() ) && ImGui.IsItemHovered() )
 		{
-			ImGui.SetTooltip( tool.GetDescription() );
+			ImGui.SetTooltip( m_App.Sentences.Translate( tool.GetDescription() ) );
 		}
 	}
 
@@ -185,12 +185,12 @@ internal sealed class ToolsPanel
 			}
 			catch( OperationCanceledException )
 			{
-				run.Complete( 130, "Cancelled." );
+				run.Complete( 130, m_App.Sentences.Get( "tools.cancelled_status", "Cancelled." ) );
 			}
 			catch( Exception ex )
 			{
 				run.Complete( 1, ex.Message );
-				m_App.Log.Error( $"[tool:{run.Tool.GetName()}] {ex}" );
+				m_App.Log.Error( "tools.error", "[tool:{0}] {1}", run.Tool.GetName(), ex );
 			}
 		} );
 	}
@@ -203,30 +203,30 @@ internal sealed class ToolsPanel
 			bool open = true;
 
 			ImGui.SetNextWindowSize( new Vector2( 480, 0 ), ImGuiCond.Appearing );
-			if( ImGui.Begin( $"Tool: {run.Tool.GetName()}##toolrun_{run.Id}", ref open, ImGuiWindowFlags.NoSavedSettings ) )
+			if( ImGui.Begin( m_App.Sentences.Get( "tools.window_title", "Tool: {0}", run.Tool.GetName() ) + $"##toolrun_{run.Id}", ref open, ImGuiWindowFlags.NoSavedSettings ) )
 			{
-				ImGui.TextDisabled( run.Tool.GetDescription() );
+				ImGui.TextDisabled( m_App.Sentences.Translate( run.Tool.GetDescription() ) );
 				ImGui.Separator();
 
 				if( !run.Started )
 				{
 					DrawOptions( run );
 
-					if( ImGui.Button( "Run##toolrun_" + run.Id ) )
+					if( ImGui.Button( m_App.Sentences.Get( "tools.run", "Run" ) + "##toolrun_" + run.Id ) )
 					{
 						BeginExecution( run );
 					}
 					ImGui.SameLine();
-					if( ImGui.Button( "Close##toolrun_" + run.Id ) )
+					if( ImGui.Button( m_App.Sentences.Get( "tools.close", "Close" ) + "##toolrun_" + run.Id ) )
 					{
 						open = false;
 					}
 				}
 				else if( !run.IsCompleted )
 				{
-					ImGui.TextColored( Theme.WarningColor, "Running..." );
+					ImGui.TextColored( Theme.WarningColor, m_App.Sentences.Get( "tools.running", "Running..." ) );
 					ImGui.SameLine();
-					if( ImGui.SmallButton( "Cancel##toolcancel_" + run.Id ) )
+					if( ImGui.SmallButton( m_App.Sentences.Get( "tools.cancel", "Cancel" ) + "##toolcancel_" + run.Id ) )
 					{
 						run.Cancel();
 					}
@@ -234,8 +234,12 @@ internal sealed class ToolsPanel
 				else
 				{
 					Vector4 color = run.ExitCode == 0 ? Theme.SuccessColor : ( run.ExitCode == 130 ? Theme.WarningColor : Theme.ErrorColor );
-					string status = run.ExitCode == 130 ? "Cancelled" : ( run.ExitCode == 0 ? "Completed" : "Failed" );
-					ImGui.TextColored( color, $"{status} (exit code {run.ExitCode})" );
+					string status = run.ExitCode == 130
+						? m_App.Sentences.Get( "tools.status_cancelled", "Cancelled" )
+						: ( run.ExitCode == 0
+							? m_App.Sentences.Get( "tools.status_completed", "Completed" )
+							: m_App.Sentences.Get( "tools.status_failed", "Failed" ) );
+					ImGui.TextColored( color, m_App.Sentences.Get( "tools.status_line", "{0} (exit code {1})", status, run.ExitCode ) );
 
 					if( !string.IsNullOrWhiteSpace( run.Message ) )
 					{
@@ -264,8 +268,8 @@ internal sealed class ToolsPanel
 			ToolArgument argument = option.Argument;
 			string id = "##toolopt_" + run.Id + "_" + argument.Name;
 			string tooltip = string.IsNullOrWhiteSpace( argument.Description )
-				? $"--{argument.Name} <{argument.TypeName}> (default: {argument.FormatDefault()})"
-				: $"{argument.Description}\n--{argument.Name} <{argument.TypeName}> (default: {argument.FormatDefault()})";
+				? m_App.Sentences.Get( "tools.arg_default", "--{0} <{1}> (default: {2})", argument.Name, argument.TypeName, argument.FormatDefault() )
+				: m_App.Sentences.Get( "tools.arg_desc_default", "{0}\n--{1} <{2}> (default: {3})", argument.Description, argument.Name, argument.TypeName, argument.FormatDefault() );
 
 			switch( argument.Type )
 			{
@@ -317,7 +321,7 @@ internal sealed class ToolsPanel
 
 					ImGui.SameLine();
 
-					if( ImGui.SmallButton( "Browse..." + id ) )
+					if( ImGui.SmallButton( m_App.Sentences.Get( "tools.browse", "Browse..." ) + id ) )
 					{
 						PathBrowser.Mode mode = argument.PathKind == ToolPathKind.File
 							? PathBrowser.Mode.File
@@ -327,7 +331,7 @@ internal sealed class ToolsPanel
 
 					if( missing )
 					{
-						ImGui.SelectableTextColored( $"Path does not exist: {option.TextValue}", Theme.WarningColor );
+						ImGui.SelectableTextColored( m_App.Sentences.Get( "tools.path_missing", "Path does not exist: {0}", option.TextValue ), Theme.WarningColor );
 					}
 
 					continue;

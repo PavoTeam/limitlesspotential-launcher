@@ -24,6 +24,7 @@ SOFTWARE.
 
 using System.Numerics;
 using ImGuiNET;
+using Launcher.Diagnostics;
 using Launcher.Models;
 
 namespace Launcher.UI;
@@ -38,7 +39,13 @@ internal sealed class ToolDialogService : IToolDialogs
 
 	private readonly object m_Lock = new();
 	private readonly Queue<Request> m_Requests = new();
+	private readonly Func<Sentences> m_GetSentences;
 	private bool m_PopupOpen;
+
+	public ToolDialogService( Func<Sentences> getSentences )
+	{
+		m_GetSentences = getSentences;
+	}
 
 	public Task<bool> ConfirmCreateDirectoryAsync( string path, CancellationToken cancellationToken )
 	{
@@ -102,15 +109,16 @@ internal sealed class ToolDialogService : IToolDialogs
 			return;
 		}
 
-		ImGui.TextWrapped( "The directory does not exist:" );
+		Sentences t = m_GetSentences();
+		ImGui.TextWrapped( t.Get( "dialog.dir_missing", "The directory does not exist:" ) );
 		ImGui.TextWrapped( current.Path );
 		ImGui.Spacing();
-		ImGui.TextWrapped( "Create it?" );
+		ImGui.TextWrapped( t.Get( "dialog.create_dir", "Create it?" ) );
 		ImGui.Separator();
 
 		bool answered = false;
 
-		if( ImGui.Button( "Yes, create##toolConfirmYes" ) )
+		if( ImGui.Button( t.Get( "dialog.yes_create", "Yes, create" ) + "##toolConfirmYes" ) )
 		{
 			current.Complete( true );
 			answered = true;
@@ -118,7 +126,7 @@ internal sealed class ToolDialogService : IToolDialogs
 
 		ImGui.SameLine();
 
-		if( ImGui.Button( "No, cancel##toolConfirmNo" ) )
+		if( ImGui.Button( t.Get( "dialog.no_cancel", "No, cancel" ) + "##toolConfirmNo" ) )
 		{
 			current.Complete( false );
 			answered = true;

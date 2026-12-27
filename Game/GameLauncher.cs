@@ -35,7 +35,7 @@ internal static class GameLauncher
 
 		if( string.IsNullOrWhiteSpace( halfLifeDirectory ) )
 		{
-			statusMessage = "Select the Half-Life directory first.";
+			statusMessage = log.Sentences?.Get( "game.select_dir_first", "Select the Half-Life directory first." ) ?? "Select the Half-Life directory first.";
 			log.Error( statusMessage );
 			return false;
 		}
@@ -44,12 +44,12 @@ internal static class GameLauncher
 
 		if( executablePath is null )
 		{
-			statusMessage = $"Could not find {string.Join( " or ", GameLocator.Executables )} in the selected directory.";
+			statusMessage = log.Sentences?.Get( "game.executable_missing", "Could not find {0} in the selected directory.", string.Join( " or ", GameLocator.Executables ) ) ?? "Could not find executable in the selected directory.";
 			log.Error( statusMessage );
 			return false;
 		}
 
-		log.Print( $"Launching: {executablePath}" );
+		log.Print( "game.launching", "Launching: {0}", executablePath );
 
 		try
 		{
@@ -64,12 +64,12 @@ internal static class GameLauncher
 
 			if( gameProcess is null )
 			{
-				statusMessage = "The game executable did not start.";
+				statusMessage = log.Sentences?.Get( "game.did_not_start", "The game executable did not start." ) ?? "The game executable did not start.";
 				log.Error( statusMessage );
 				return false;
 			}
 
-			statusMessage = "Half-Life launched.";
+			statusMessage = log.Sentences?.Get( "game.launched", "Half-Life launched." ) ?? "Half-Life launched.";
 			log.Success( statusMessage );
 			return true;
 		}
@@ -78,7 +78,7 @@ internal static class GameLauncher
 			gameProcess?.Dispose();
 			gameProcess = null;
 			statusMessage = error.Message;
-			log.Error( $"Failed to launch Half-Life: {error.Message}" );
+			log.Error( "game.launch_failed", "Failed to launch Half-Life: {0}", error.Message );
 			return false;
 		}
 	}

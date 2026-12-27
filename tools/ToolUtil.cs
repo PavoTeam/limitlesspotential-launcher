@@ -82,7 +82,7 @@ internal static class ToolUtil
 
 		if( string.IsNullOrWhiteSpace( fullPath ) )
 		{
-			app.Log.Error( "Directory path is empty." );
+			app.Log.Error( "tool.dir_empty", "Directory path is empty." );
 			return false;
 		}
 
@@ -98,7 +98,7 @@ internal static class ToolUtil
 
 			if( !create )
 			{
-				app.Log.Warning( $"Directory creation declined: {fullPath}" );
+				app.Log.Warning( "tool.dir_declined", "Directory creation declined: {0}", fullPath );
 				return false;
 			}
 		}
@@ -106,12 +106,12 @@ internal static class ToolUtil
 		try
 		{
 			Directory.CreateDirectory( fullPath );
-			app.Log.Info( $"Created directory: {fullPath}" );
+			app.Log.Info( "tool.dir_created", "Created directory: {0}", fullPath );
 			return true;
 		}
 		catch( Exception error ) when( error is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or PathTooLongException )
 		{
-			app.Log.Error( $"Could not create directory '{fullPath}': {error.Message}" );
+			app.Log.Error( "tool.dir_create_failed", "Could not create directory '{0}': {1}", fullPath, error.Message );
 			return false;
 		}
 	}
@@ -126,7 +126,7 @@ internal static class ToolUtil
 
 		if( string.IsNullOrWhiteSpace( fullPath ) || !File.Exists( fullPath ) )
 		{
-			app.Log.Error( $"File not found: {( string.IsNullOrWhiteSpace( fullPath ) ? path : fullPath )}" );
+			app.Log.Error( "tool.file_not_found", "File not found: {0}", string.IsNullOrWhiteSpace( fullPath ) ? path : fullPath );
 			return false;
 		}
 

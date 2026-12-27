@@ -74,27 +74,30 @@ internal sealed class SettingsWindow
 			m_FocusRequested = false;
 		}
 
-		if( !ImGui.Begin( "Settings##launcherSettings", ref m_Visible, ImGuiWindowFlags.NoSavedSettings ) )
+		string title = m_App.Sentences.Get( "settings.title", "Settings" ) + "##launcherSettings";
+		if( !ImGui.Begin( title, ref m_Visible, ImGuiWindowFlags.NoSavedSettings ) )
 		{
 			ImGui.End();
 			return;
 		}
 
+		Sentences t = m_App.Sentences;
+
 		if( ImGui.BeginTabBar( "##settingsTabs" ) )
 		{
-			if( ImGui.BeginTabItem( "General" ) )
+			if( ImGui.BeginTabItem( t.Get( "settings.tab.general", "General" ) ) )
 			{
 				DrawGeneralTab();
 				ImGui.EndTabItem();
 			}
 
-			if( ImGui.BeginTabItem( "Logging" ) )
+			if( ImGui.BeginTabItem( t.Get( "settings.tab.logging", "Logging" ) ) )
 			{
 				DrawLoggingTab();
 				ImGui.EndTabItem();
 			}
 
-			if( ImGui.BeginTabItem( "Discord" ) )
+			if( ImGui.BeginTabItem( t.Get( "settings.tab.discord", "Discord" ) ) )
 			{
 				DrawDiscordRPC();
 				ImGui.EndTabItem();
@@ -108,20 +111,24 @@ internal sealed class SettingsWindow
 
 	private void DrawLoggingTab()
 	{
-		ImGui.TextWrapped( "Choose which log levels appear in the console. Print messages are always shown." );
+		Sentences t = m_App.Sentences;
+		ImGui.TextWrapped( t.Get( "settings.logging.description", "Choose which log levels appear in the console. Print messages are always shown." ) );
 		ImGui.Separator();
 
 		for( int i = 0; i < LogLevels.Length; i++ )
 		{
-			( LogLevel level, string description ) = LogLevels[i];
-			string id = "##loglevel_" + level.ToString().ToLowerInvariant();
+			( LogLevel level, string fallbackDescription ) = LogLevels[i];
+			string key = level.ToString().ToLowerInvariant();
+			string label = t.Get( $"loglevel.{key}", level.ToString() );
+			string description = t.Get( $"loglevel.{key}.description", fallbackDescription );
+			string id = "##loglevel_" + key;
 
 			ImGui.ColorButton( "##logcolor_" + i, LogLevelColors.Get( level ), ImGuiColorEditFlags.NoTooltip, new Vector2( 14, 14 ) );
 			ImGui.SameLine();
 
 			bool enabled = m_App.Cache.IsLogLevelEnabled( level );
 
-			if( ImGui.Checkbox( level.ToString() + id, ref enabled ) )
+			if( ImGui.Checkbox( label + id, ref enabled ) )
 			{
 				m_App.Cache.SetLogLevelEnabled( level, enabled );
 				m_App.Cache.Save();
@@ -135,7 +142,7 @@ internal sealed class SettingsWindow
 
 		ImGui.Separator();
 
-		if( ImGui.Button( "Enable all" ) )
+		if( ImGui.Button( t.Get( "settings.logging.enable_all", "Enable all" ) ) )
 		{
 			m_App.Cache.ResetLogLevels();
 			m_App.Cache.Save();
@@ -146,9 +153,10 @@ internal sealed class SettingsWindow
 	{
 		if( m_App.DiscordPresence is { } discord )
 		{
+			Sentences t = m_App.Sentences;
 			bool enabled = discord.IsEnabled;
 
-			if( ImGui.Checkbox( "Discord RPC##settingsDiscordRpc", ref enabled ) )
+			if( ImGui.Checkbox( t.Get( "settings.discord_rpc", "Discord RPC" ) + "##settingsDiscordRpc", ref enabled ) )
 			{
 				if( enabled )
 				{
@@ -162,7 +170,7 @@ internal sealed class SettingsWindow
 
 			if( ImGui.IsItemHovered() )
 			{
-				ImGui.SetTooltip( "Toggle Discord Rich Presence." );
+				ImGui.SetTooltip( t.Get( "settings.discord_rpc.tooltip", "Toggle Discord Rich Presence." ) );
 			}
 
 			ImGui.Separator();
@@ -171,8 +179,10 @@ internal sealed class SettingsWindow
 
 	private void DrawGeneralTab()
 	{
-		ImGui.TextWrapped( $"Settings file: {m_App.Cache.FilePath}" );
-		ImGui.TextWrapped( $"Game directory: {m_App.HalfLifeDirectory ?? "(not set)"}" );
-		ImGui.TextDisabled( "Changes to settings.json are saved automatically." );
+		Sentences t = m_App.Sentences;
+		ImGui.TextWrapped( t.Get( "settings.general.settings_file", "Settings file: {0}", m_App.Cache.FilePath ) );
+		string gameDir = m_App.HalfLifeDirectory ?? t.Get( "settings.general.game_directory.not_set", "(not set)" );
+		ImGui.TextWrapped( t.Get( "settings.general.game_directory", "Game directory: {0}", gameDir ) );
+		ImGui.TextDisabled( t.Get( "settings.general.autosave", "Changes to settings.json are saved automatically." ) );
 	}
 }

@@ -55,7 +55,7 @@ internal static class Program
 				return LauncherCli.Run( app, args );
 			}
 
-			app.Log.Print( $"Launcher {g_ProjectInfo.Version} starting on {RuntimeInformation.OSDescription} ({RuntimeInformation.ProcessArchitecture})." );
+			app.Log.Print( "log.startup", "Launcher {0} starting on {1} ({2}).", g_ProjectInfo.Version, RuntimeInformation.OSDescription, RuntimeInformation.ProcessArchitecture );
 			UI.LauncherWindowHost.Run( app );
 			return 0;
 		}

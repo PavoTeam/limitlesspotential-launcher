@@ -30,7 +30,6 @@ namespace Launcher.UI;
 
 internal sealed class DirectoryBrowser
 {
-	private const string Title = "Select the Half-Life folder";
 	private const int PathBufferSize = 1024;
 
 	private readonly LauncherApp m_App;
@@ -53,6 +52,7 @@ internal sealed class DirectoryBrowser
 
 	public void Draw()
 	{
+		Sentences t = m_App.Sentences;
 		if( m_Requested )
 		{
 			m_Requested = false;
@@ -66,7 +66,7 @@ internal sealed class DirectoryBrowser
 			}
 
 			SetBrowserDirectory( startDirectory );
-			ImGui.OpenPopup( Title );
+			ImGui.OpenPopup( Title( t ) );
 		}
 
 		if( !m_Visible )
@@ -76,12 +76,12 @@ internal sealed class DirectoryBrowser
 
 		ImGui.SetNextWindowSize( new Vector2( 640, 480 ), ImGuiCond.Appearing );
 
-		if( !ImGui.BeginPopupModal( Title, ref m_Visible, ImGuiWindowFlags.NoSavedSettings ) )
+		if( !ImGui.BeginPopupModal( Title( t ), ref m_Visible, ImGuiWindowFlags.NoSavedSettings ) )
 		{
 			return;
 		}
 
-		ImGui.SelectableText( "Current folder (type a path and press Enter):" );
+		ImGui.SelectableText( t.Get( "dir.current", "Current folder (type a path and press Enter):" ) );
 		ImGui.SetNextItemWidth( -1 );
 
 		string browserPath = m_Path;
@@ -126,7 +126,7 @@ internal sealed class DirectoryBrowser
 			ImGui.SelectableTextColored( m_Error, Theme.ErrorColor );
 		}
 
-		if( ImGui.Button( "Up" ) )
+		if( ImGui.Button( t.Get( "path.up", "Up" ) ) )
 		{
 			DirectoryInfo? parentDirectory = Directory.GetParent( m_Path );
 
@@ -138,19 +138,19 @@ internal sealed class DirectoryBrowser
 
 		ImGui.SameLine();
 
-		if( ImGui.Button( "Select this folder" ) )
+		if( ImGui.Button( t.Get( "path.select_folder", "Select this folder" ) ) )
 		{
 			m_App.SetHalfLifeDirectory( m_Path );
-			m_App.Log.Print( $"Game directory set to {m_App.HalfLifeDirectory}" );
+			m_App.Log.Print( "dir.set", "Game directory set to {0}", m_App.HalfLifeDirectory );
 			m_Visible = false;
 			ImGui.CloseCurrentPopup();
 		}
 
 		ImGui.SameLine();
 
-		if( ImGui.Button( "Cancel" ) )
+		if( ImGui.Button( t.Get( "path.cancel", "Cancel" ) ) )
 		{
-			m_App.Log.Print( "Directory selection cancelled." );
+			m_App.Log.Print( "dir.cancelled", "Directory selection cancelled." );
 			m_Visible = false;
 			ImGui.CloseCurrentPopup();
 		}
@@ -158,11 +158,14 @@ internal sealed class DirectoryBrowser
 		ImGui.EndPopup();
 	}
 
+	private string Title( Sentences t ) => t.Get( "dir.title", "Select the Half-Life folder" );
+
 	private void SetBrowserDirectory( string path )
 	{
+		Sentences t = m_App.Sentences;
 		if( string.IsNullOrWhiteSpace( path ) )
 		{
-			m_Error = "Enter a directory path.";
+			m_Error = t.Get( "dir.enter_path", "Enter a directory path." );
 			m_App.Log.Warning( m_Error );
 			return;
 		}
@@ -176,13 +179,13 @@ internal sealed class DirectoryBrowser
 		catch( Exception error ) when( error is ArgumentException or NotSupportedException or PathTooLongException )
 		{
 			m_Error = error.Message;
-			m_App.Log.Warning( $"Invalid directory path: {error.Message}" );
+			m_App.Log.Warning( "dir.invalid_path", "Invalid directory path: {0}", error.Message );
 			return;
 		}
 
 		if( !Directory.Exists( fullPath ) )
 		{
-			m_Error = $"Directory not found: {fullPath}";
+			m_Error = t.Get( "path.error.not_found_dir", "Directory not found: {0}", fullPath );
 			m_App.Log.Warning( m_Error );
 			return;
 		}
@@ -193,6 +196,7 @@ internal sealed class DirectoryBrowser
 
 	private void RefreshEntries()
 	{
+		Sentences t = m_App.Sentences;
 		m_Entries.Clear();
 		m_Error = null;
 
@@ -212,7 +216,7 @@ internal sealed class DirectoryBrowser
 		catch( Exception error ) when( error is IOException or UnauthorizedAccessException or ArgumentException )
 		{
 			m_Error = error.Message;
-			m_App.Log.Warning( $"Could not read {m_Path}: {error.Message}" );
+			m_App.Log.Warning( "path.read_error", "Could not read {0}: {1}", m_Path, error.Message );
 		}
 	}
 }

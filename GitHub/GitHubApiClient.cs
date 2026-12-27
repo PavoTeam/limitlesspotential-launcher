@@ -26,6 +26,8 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
 
+using Launcher.Diagnostics;
+
 namespace Launcher.GitHub;
 
 internal sealed class GitHubApiClient : IDisposable
@@ -245,7 +247,7 @@ internal sealed class GitHubApiClient : IDisposable
 		string details = body.Length == 0 ? string.Empty : $" {body.Trim()}";
 
 		throw new GitHubApiException( response.StatusCode,
-			$"GitHub API returned {(int)response.StatusCode} ({response.ReasonPhrase}).{details}"
+			Sentences.FormatFallback( "GitHub API returned {0} ({1}).{2}", (int)response.StatusCode, response.ReasonPhrase, details )
 		);
 	}
 }

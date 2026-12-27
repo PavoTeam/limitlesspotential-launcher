@@ -22,6 +22,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 **/
 
+using Launcher.Diagnostics;
 using Launcher.GitHub;
 using Launcher.Models;
 
@@ -29,8 +30,11 @@ namespace Launcher.Packages;
 
 internal sealed class PackageStatus
 {
-	public PackageStatus( string name, string? description, int[]? installedVersion, IEnumerable<ReleaseEntry> releases )
+	private readonly Sentences? m_Sentences;
+
+	public PackageStatus( string name, string? description, int[]? installedVersion, IEnumerable<ReleaseEntry> releases, Sentences? sentences = null )
 	{
+		m_Sentences = sentences;
 		Name = name;
 		Description = description;
 		InstalledVersion = installedVersion;
@@ -62,9 +66,13 @@ internal sealed class PackageStatus
 
 	public bool IsUpdateAvailable => LatestVersion is not null && ( InstalledVersion is null || PackageVersion.Compare( LatestVersion, InstalledVersion ) > 0 );
 
-	public string InstalledText => InstalledVersion is not null ? PackageVersion.Format( InstalledVersion ) : "not installed";
+	public string InstalledText => InstalledVersion is not null
+		? PackageVersion.Format( InstalledVersion )
+		: m_Sentences?.Get( "pkg.status.not_installed", "not installed" ) ?? "not installed";
 
-	public string LatestText => LatestVersion is not null ? PackageVersion.Format( LatestVersion ) : "unknown";
+	public string LatestText => LatestVersion is not null
+		? PackageVersion.Format( LatestVersion )
+		: m_Sentences?.Get( "pkg.status.unknown", "unknown" ) ?? "unknown";
 }
 
 internal static class PackageVersion

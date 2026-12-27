@@ -25,6 +25,8 @@ SOFTWARE.
 using System.Diagnostics;
 using System.Globalization;
 
+using Launcher.Diagnostics;
+
 namespace Launcher.Updates;
 
 internal static class LauncherUpdater
@@ -34,6 +36,18 @@ internal static class LauncherUpdater
 	private const string TemporaryRootName = "LimitlessPotentialLauncher";
 	private const string HelperDirectoryPrefix = ".LPLauncher-update-";
 	private const string LogFileName = "update.log";
+
+	private static readonly Sentences s_Sentences = CreateSentences();
+
+	private static Sentences CreateSentences()
+	{
+		Sentences sentences = new();
+		sentences.SetLanguage( new Cache().Language );
+		return sentences;
+	}
+
+	private static string T( string key, string fallback, params object?[]? args )
+		=> s_Sentences.Get( key, fallback, args );
 	private const int ParentExitTimeout = 120000;
 
 	private static readonly string[] LauncherExecutables =
@@ -105,14 +119,14 @@ internal static class LauncherUpdater
 
 		if( !Directory.Exists( sourceDirectory ) )
 		{
-			throw new InvalidOperationException( "The downloaded launcher folder does not exist." );
+			throw new InvalidOperationException( T( "updater.no_source_dir", "The downloaded launcher folder does not exist." ) );
 		}
 
 		string? processPath = Environment.ProcessPath;
 
 		if( string.IsNullOrWhiteSpace( processPath ) || !File.Exists( processPath ) )
 		{
-			throw new InvalidOperationException( "The launcher cannot locate its own executable." );
+			throw new InvalidOperationException( T( "updater.no_exe", "The launcher cannot locate its own executable." ) );
 		}
 
 		string executableName = Path.GetFileName( processPath );
@@ -120,7 +134,7 @@ internal static class LauncherUpdater
 
 		if( !File.Exists( currentExecutable ) )
 		{
-			throw new InvalidOperationException( "The launcher is not running from a published build, so it cannot update itself." );
+			throw new InvalidOperationException( T( "updater.not_published", "The launcher is not running from a published build, so it cannot update itself." ) );
 		}
 
 		EnsureDirectoryWritable( targetDirectory );
@@ -135,7 +149,7 @@ internal static class LauncherUpdater
 
 			if( !File.Exists( helperExecutable ) )
 			{
-				throw new InvalidOperationException( "Could not prepare the launcher update helper." );
+				throw new InvalidOperationException( T( "updater.prepare_failed", "Could not prepare the launcher update helper." ) );
 			}
 
 			MakeExecutable( helperExecutable );
@@ -159,7 +173,7 @@ internal static class LauncherUpdater
 
 			if( helper is null )
 			{
-				throw new InvalidOperationException( "Could not start the launcher update helper." );
+				throw new InvalidOperationException( T( "updater.start_helper_failed", "Could not start the launcher update helper." ) );
 			}
 
 			helper.Dispose();
@@ -206,13 +220,13 @@ internal static class LauncherUpdater
 				}
 				catch( Exception error ) when( error is IOException or UnauthorizedAccessException )
 				{
-					Log( $"Could not inspect {directory}: {error.Message}" );
+					Log( "updater.inspect_failed", "Could not inspect {0}: {1}", directory, error.Message );
 				}
 			}
 		}
 		catch( Exception error ) when( error is IOException or UnauthorizedAccessException )
 		{
-			Log( $"Could not inspect {root}: {error.Message}" );
+			Log( "updater.inspect_failed", "Could not inspect {0}: {1}", root, error.Message );
 		}
 	}
 
@@ -220,7 +234,7 @@ internal static class LauncherUpdater
 	{
 		if( args.Length < 6 || !int.TryParse( args[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int parentProcessId ) )
 		{
-			Log( "The update helper received invalid arguments." );
+			Log( "updater.invalid_args", "The update helper received invalid arguments." );
 			return 2;
 		}
 
@@ -229,11 +243,11 @@ internal static class LauncherUpdater
 		string cleanupDirectory = Path.GetFullPath( args[4] );
 		string helperDirectory = Path.GetFullPath( args[5] );
 
-		Log( $"Waiting for launcher process {parentProcessId} to exit." );
+		Log( "updater.waiting_exit", "Waiting for launcher process {0} to exit.", parentProcessId );
 
 		if( !WaitForProcessExit( parentProcessId ) )
 		{
-			Log( $"Launcher process {parentProcessId} did not exit in time." );
+			Log( "updater.did_not_exit", "Launcher process {0} did not exit in time.", parentProcessId );
 			return 3;
 		}
 
@@ -241,34 +255,34 @@ internal static class LauncherUpdater
 
 		try
 		{
-			Log( $"Copying {sourceDirectory} to {targetDirectory}." );
+			Log( "updater.copying", "Copying {0} to {1}.", sourceDirectory, targetDirectory );
 			CopyDirectory( sourceDirectory, targetDirectory );
 
 			string? executable = FindLauncherExecutable( targetDirectory );
 
 			if( executable is null )
 			{
-				throw new InvalidOperationException( "The updated launcher does not contain an executable." );
+				throw new InvalidOperationException( T( "updater.no_updated_exe", "The updated launcher does not contain an executable." ) );
 			}
 
 			MakeExecutable( executable );
 			StartLauncher( executable, targetDirectory, helperDirectory );
 
-			Log( "The launcher was updated and restarted." );
+			Log( "updater.updated", "The launcher was updated and restarted." );
 			return 0;
 		}
 		catch( Exception error )
 		{
-			Log( $"Could not apply the launcher update: {error}" );
+			Log( "updater.apply_failed", "Could not apply the launcher update: {0}", error );
 
 			try
 			{
-				Log( $"Restoring the previous launcher from {helperDirectory}." );
+				Log( "updater.restoring", "Restoring the previous launcher from {0}.", helperDirectory );
 				CopyDirectory( helperDirectory, targetDirectory );
 			}
 			catch( Exception rollbackError )
 			{
-				Log( $"Could not restore the previous launcher: {rollbackError}" );
+				Log( "updater.restore_failed", "Could not restore the previous launcher: {0}", rollbackError );
 			}
 
 			try
@@ -282,7 +296,7 @@ internal static class LauncherUpdater
 			}
 			catch( Exception restartError )
 			{
-				Log( $"Could not restart the previous launcher: {restartError}" );
+				Log( "updater.restart_failed", "Could not restart the previous launcher: {0}", restartError );
 			}
 
 			return 1;
@@ -328,7 +342,7 @@ internal static class LauncherUpdater
 
 		if( launcher is null )
 		{
-			throw new InvalidOperationException( "Could not start the updated launcher." );
+			throw new InvalidOperationException( T( "updater.start_updated_failed", "Could not start the updated launcher." ) );
 		}
 
 		launcher.Dispose();
@@ -376,7 +390,7 @@ internal static class LauncherUpdater
 		}
 		catch( Exception error ) when( error is IOException or UnauthorizedAccessException or NotSupportedException )
 		{
-			throw new InvalidOperationException( $"The launcher folder {directory} is not writable. Move the launcher to a folder you can modify and try again.", error );
+			throw new InvalidOperationException( T( "updater.not_writable", "The launcher folder {0} is not writable. Move the launcher to a folder you can modify and try again.", directory ), error );
 		}
 		finally
 		{
@@ -386,7 +400,7 @@ internal static class LauncherUpdater
 			}
 			catch( Exception error ) when( error is IOException or UnauthorizedAccessException or NotSupportedException )
 			{
-				Log( $"Could not remove the update probe {probe}: {error.Message}" );
+				Log( "updater.probe_remove_failed", "Could not remove the update probe {0}: {1}", probe, error.Message );
 			}
 		}
 	}
@@ -410,7 +424,7 @@ internal static class LauncherUpdater
 			}
 			catch( Exception error ) when( error is IOException or UnauthorizedAccessException or NotSupportedException )
 			{
-				Log( $"Could not create the helper folder {sibling}: {error.Message}" );
+				Log( "updater.helper_dir_failed", "Could not create the helper folder {0}: {1}", sibling, error.Message );
 			}
 		}
 
@@ -439,7 +453,7 @@ internal static class LauncherUpdater
 		}
 		catch( Exception error ) when( error is IOException or UnauthorizedAccessException or PlatformNotSupportedException )
 		{
-			Log( $"Could not mark {path} as executable: {error.Message}" );
+			Log( "updater.mark_exec_failed", "Could not mark {0} as executable: {1}", path, error.Message );
 		}
 	}
 
@@ -476,7 +490,7 @@ internal static class LauncherUpdater
 		}
 		catch( Exception error ) when( error is IOException or UnauthorizedAccessException or PlatformNotSupportedException )
 		{
-			Log( $"Could not copy permissions from {source} to {destination}: {error.Message}" );
+			Log( "updater.copy_perms_failed", "Could not copy permissions from {0} to {1}: {2}", source, destination, error.Message );
 		}
 	}
 
@@ -491,8 +505,13 @@ internal static class LauncherUpdater
 		}
 		catch( Exception error ) when( error is IOException or UnauthorizedAccessException or NotSupportedException )
 		{
-			Log( $"Could not remove {directory}: {error.Message}" );
+			Log( "updater.remove_dir_failed", "Could not remove {0}: {1}", directory, error.Message );
 		}
+	}
+
+	private static void Log( string key, string fallback, params object?[]? args )
+	{
+		Log( T( key, fallback, args ) );
 	}
 
 	private static void Log( string message )

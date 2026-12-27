@@ -31,43 +31,44 @@ namespace Launcher.UI;
 
 internal sealed class ConsolePanel
 {
-	private readonly LauncherLog m_Log;
+	private readonly LauncherApp m_App;
 	private bool m_AutoScroll = true;
 	private int m_LastRenderedCount = -1;
 	private int m_LastRenderedHash;
 
-	public ConsolePanel( LauncherLog log )
+	public ConsolePanel( LauncherApp app )
 	{
-		m_Log = log;
+		m_App = app;
 	}
 
 	public void Draw( float height )
 	{
+		Sentences t = m_App.Sentences;
 		ImGui.Separator();
 
 		ImGui.BeginChild( "##consolePanel", new Vector2( 0, height ), true );
 
-		ImGui.SelectableText( "Console" );
+		ImGui.SelectableText( t.Get( "console.title", "Console" ) );
 		ImGui.SameLine();
-		if( ImGui.Button( "Clear" ) )
+		if( ImGui.Button( t.Get( "console.clear", "Clear" ) ) )
 		{
-			m_Log.Clear();
+			m_App.Log.Clear();
 		}
 
 		ImGui.SameLine();
-		if( ImGui.Button( "Copy all" ) )
+		if( ImGui.Button( t.Get( "console.copy_all", "Copy all" ) ) )
 		{
 			ImGui.SetClipboardText( BuildConsoleText() );
 		}
 
 		ImGui.SameLine();
-		ImGui.Checkbox( "Auto-scroll", ref m_AutoScroll );
+		ImGui.Checkbox( t.Get( "console.auto_scroll", "Auto-scroll" ), ref m_AutoScroll );
 
 		ImGui.Separator();
 
 		ImGui.BeginChild( "##consoleLog", new Vector2( 0, 0 ) );
 
-		IReadOnlyList<LogEntry> entries = m_Log.Entries;
+		IReadOnlyList<LogEntry> entries = m_App.Log.Entries;
 
 		for( int i = 0; i < entries.Count; i++ )
 		{
@@ -86,7 +87,7 @@ internal sealed class ConsolePanel
 			ImGui.SetScrollY( ImGui.GetScrollMaxY() );
 		}
 
-		m_LastRenderedCount = m_Log.Count;
+		m_LastRenderedCount = m_App.Log.Count;
 		m_LastRenderedHash = contentHash;
 
 		ImGui.EndChild();
@@ -95,7 +96,7 @@ internal sealed class ConsolePanel
 
 	private string BuildConsoleText()
 	{
-		IReadOnlyList<LogEntry> entries = m_Log.Entries;
+		IReadOnlyList<LogEntry> entries = m_App.Log.Entries;
 		if( entries.Count == 0 )
 		{
 			return string.Empty;

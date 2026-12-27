@@ -1,4 +1,6 @@
 # 26/12/2026
+- Added a translation system.
+- Added Spanish translation support.
 - Expose Discord Rich Presence to be updated anywhere in the source.
 - Added a toggle button for Discord Rich Presence.
 - Added a task bar on top for settings.

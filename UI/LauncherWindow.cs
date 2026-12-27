@@ -53,8 +53,8 @@ internal sealed class LauncherWindow
 	public LauncherWindow( LauncherApp app, ToolDialogService dialogs )
 	{
 		m_App = app;
-		m_Console = new ConsolePanel( app.Log );
-		m_PathBrowser = new PathBrowser( app.Log, () => app.HalfLifeDirectory, "game" );
+		m_Console = new ConsolePanel( app );
+		m_PathBrowser = new PathBrowser( app, () => app.HalfLifeDirectory, "game" );
 		m_Settings = new SettingsWindow( app );
 		m_GitHubLoginPanel = new GitHubLoginPanel( app );
 		m_GitHubReleasesPanel = new GitHubReleasesPanel( app );
@@ -84,7 +84,10 @@ internal sealed class LauncherWindow
 
 		if( m_App.StatusMessage is not null )
 		{
-			ImGui.SelectableTextColored( m_App.StatusIsError ? $"Error: {m_App.StatusMessage}" : m_App.StatusMessage, m_App.StatusIsError ? Theme.ErrorColor : Theme.SuccessColor );
+			string msg = m_App.StatusIsError
+				? m_App.Sentences.Get( "status.error_prefix", "Error: {0}", m_App.StatusMessage )
+				: m_App.StatusMessage;
+			ImGui.SelectableTextColored( msg, m_App.StatusIsError ? Theme.ErrorColor : Theme.SuccessColor );
 		}
 
 		ImGui.EndChild();

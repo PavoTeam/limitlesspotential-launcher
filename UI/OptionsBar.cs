@@ -23,6 +23,7 @@ SOFTWARE.
 **/
 
 using ImGuiNET;
+using Launcher.Diagnostics;
 using Launcher.Game;
 using Launcher.GitHub;
 using Launcher.Models;
@@ -71,17 +72,19 @@ internal sealed class OptionsBar
 
 	private void DrawGameMenu()
 	{
-		if( !ImGui.BeginMenu( "Game" ) )
+		Sentences t = m_App.Sentences;
+
+		if( !ImGui.BeginMenu( t.Get( "menu.game", "Game" ) ) )
 		{
 			return;
 		}
 
-		if( m_App.GameDirectoryIsValid && ImGui.MenuItem( "Launch Half-Life" ) )
+		if( m_App.GameDirectoryIsValid && ImGui.MenuItem( t.Get( "menu.launch_half_life", "Launch Half-Life" ) ) )
 		{
 			LaunchGame();
 		}
 
-		if( ImGui.MenuItem( "Exit" ) )
+		if( ImGui.MenuItem( t.Get( "menu.exit", "Exit" ) ) )
 		{
 			m_App.RequestExit();
 		}
@@ -91,7 +94,9 @@ internal sealed class OptionsBar
 
 	private void DrawToolsMenu()
 	{
-		if( !ImGui.BeginMenu( "Tools" ) )
+		Sentences t = m_App.Sentences;
+
+		if( !ImGui.BeginMenu( t.Get( "menu.tools", "Tools" ) ) )
 		{
 			return;
 		}
@@ -100,7 +105,7 @@ internal sealed class OptionsBar
 
 		if( tools.Count == 0 )
 		{
-			ImGui.MenuItem( "No tools available", enabled: false );
+			ImGui.MenuItem( t.Get( "menu.no_tools", "No tools available" ), enabled: false );
 		}
 		else
 		{
@@ -118,14 +123,16 @@ internal sealed class OptionsBar
 
 	private void DrawSettingsMenu()
 	{
-		if( !ImGui.BeginMenu( "Settings" ) )
+		Sentences t = m_App.Sentences;
+
+		if( !ImGui.BeginMenu( t.Get( "menu.settings", "Settings" ) ) )
 		{
 			return;
 		}
 
-		if( ImGui.BeginMenu( "Game" ) )
+		if( ImGui.BeginMenu( t.Get( "menu.game", "Game" ) ) )
 		{
-			if( ImGui.MenuItem( "Game Path" ) )
+			if( ImGui.MenuItem( t.Get( "menu.game_path", "Game Path" ) ) )
 			{
 				OpenGameDirectoryBrowser();
 			}
@@ -134,8 +141,9 @@ internal sealed class OptionsBar
 		}
 
 		DrawGithubMenu();
+		DrawLanguageMenu();
 
-		if( ImGui.MenuItem( "Config" ) )
+		if( ImGui.MenuItem( t.Get( "menu.config", "Config" ) ) )
 		{
 			m_Settings.Open();
 		}
@@ -145,9 +153,36 @@ internal sealed class OptionsBar
 		ImGui.EndMenu();
 	}
 
+	private void DrawLanguageMenu()
+	{
+		Sentences t = m_App.Sentences;
+
+		if( !ImGui.BeginMenu( t.Get( "menu.language", "Language" ) ) )
+		{
+			return;
+		}
+
+		foreach( LanguageInfo language in t.AvailableLanguages )
+		{
+			bool selected = string.Equals( t.Language, language.Code, StringComparison.OrdinalIgnoreCase );
+			string label = t.DisplayName( language ) + "##lang_" + language.Code;
+
+			if( ImGui.MenuItem( label, string.Empty, selected, true ) && !selected )
+			{
+				t.SetLanguage( language.Code );
+				m_App.Cache.Language = language.Code;
+				m_App.Cache.Save();
+			}
+		}
+
+		ImGui.EndMenu();
+	}
+
 	private void DrawGithubMenu()
 	{
-		if( !ImGui.BeginMenu( "Github" ) )
+		Sentences t = m_App.Sentences;
+
+		if( !ImGui.BeginMenu( t.Get( "menu.github", "Github" ) ) )
 		{
 			return;
 		}
@@ -156,26 +191,27 @@ internal sealed class OptionsBar
 
 		if( auth.IsSignedIn )
 		{
-			if( ImGui.MenuItem( $"Log out from @{auth.Login ?? "unknown"}" ) )
+			string logout = t.Get( "github.logout", "Log out from @{0}", auth.Login ?? t.Get( "github.unknown_user", "unknown" ) );
+			if( ImGui.MenuItem( logout ) )
 			{
 				SignOut();
 			}
 		}
 		else if( auth.IsBusy )
 		{
-			if( ImGui.MenuItem( "Show device code..." ) )
+			if( ImGui.MenuItem( t.Get( "github.show_device_code", "Show device code..." ) ) )
 			{
 				m_GitHubLogin.Open();
 			}
 
-			if( ImGui.MenuItem( "Cancel sign in..." ) )
+			if( ImGui.MenuItem( t.Get( "github.cancel_sign_in", "Cancel sign in..." ) ) )
 			{
 				auth.CancelSignIn();
 			}
 		}
 		else
 		{
-			if( ImGui.MenuItem( "Log in" ) )
+			if( ImGui.MenuItem( t.Get( "github.login", "Log in" ) ) )
 			{
 				auth.BeginSignIn();
 				m_GitHubLogin.Open();
@@ -202,7 +238,7 @@ internal sealed class OptionsBar
 	private void OpenGameDirectoryBrowser()
 	{
 		m_PathBrowser.Open( PathBrowser.Mode.Directory, onSelected: path => m_App.SetHalfLifeDirectory( path ) );
-		m_App.Log.Print( "Opening the directory browser." );
+		m_App.Log.Print( "log.opening_dir_browser", "Opening the directory browser." );
 	}
 
 	private void LaunchGame()

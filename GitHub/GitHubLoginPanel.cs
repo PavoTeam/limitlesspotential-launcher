@@ -72,7 +72,7 @@ internal sealed class GitHubLoginPanel
 
 			ImGui.SetClipboardText( userCode );
 			UrlLauncher.Open( m_App, verificationUri ?? DeviceLoginUrl );
-			m_App.Log.Print( "GitHub device code copied to the clipboard and opened in the browser." );
+			m_App.Log.Print( "github.code_copied_opened", "GitHub device code copied to the clipboard and opened in the browser." );
 		}
 		else if( !busy && userCode is null )
 		{
@@ -98,25 +98,25 @@ internal sealed class GitHubLoginPanel
 			return;
 		}
 
-		ImGui.TextUnformatted( auth.Status ?? ( busy ? "Waiting for GitHub authorization..." : "Not signing in." ) );
+		ImGui.TextUnformatted( auth.Status ?? ( busy ? m_App.Sentences.Get( "github.waiting", "Waiting for GitHub authorization..." ) : m_App.Sentences.Get( "github.not_signing_in", "Not signing in." ) ) );
 
 		if( userCode is not null )
 		{
 			ImGui.Spacing();
-			ImGui.SelectableText( "Paste this code on GitHub (already copied):" );
+			ImGui.SelectableText( m_App.Sentences.Get( "github.paste_code", "Paste this code on GitHub (already copied):" ) );
 			ImGui.SameLine();
 			ImGui.SelectableTextColored( userCode, Theme.WarningColor );
 			ImGui.SameLine();
 
-			if( ImGui.Button( "Copy code##github" ) )
+			if( ImGui.Button( m_App.Sentences.Get( "github.copy_code", "Copy code" ) + "##github" ) )
 			{
 				ImGui.SetClipboardText( userCode );
-				m_App.Log.Print( "GitHub device code copied to the clipboard." );
+				m_App.Log.Print( "github.code_copied", "GitHub device code copied to the clipboard." );
 			}
 
 			ImGui.SameLine();
 
-			if( ImGui.Button( "Open GitHub##github" ) )
+			if( ImGui.Button( m_App.Sentences.Get( "github.open_github", "Open GitHub" ) + "##github" ) )
 			{
 				UrlLauncher.Open( m_App, verificationUri ?? DeviceLoginUrl );
 			}
@@ -134,7 +134,7 @@ internal sealed class GitHubLoginPanel
 
 		ImGui.Separator();
 
-		if( ImGui.Button( "Close##github" ) )
+		if( ImGui.Button( m_App.Sentences.Get( "github.close", "Close" ) + "##github" ) )
 		{
 			if( busy )
 			{

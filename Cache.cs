@@ -41,6 +41,7 @@ public sealed class Cache
 	private const string InstallationPathKey = "installationPath";
 	private const string JsonKey = "json";
 	private const string LoggingKey = "logging";
+	private const string LanguageKey = "language";
 
 	private readonly object m_Lock = new();
 	private readonly JObject m_Root;
@@ -75,7 +76,7 @@ public sealed class Cache
 
 		if( !string.IsNullOrWhiteSpace( storedPath ) && !IsValidInstallationPath( storedPath ) )
 		{
-			m_Log?.Warning( $"Cached game directory is no longer valid: {storedPath}" );
+			m_Log?.Warning( "log.cached_dir_invalid", "Cached game directory is no longer valid: {0}", storedPath );
 			m_Root.Remove( InstallationPathKey );
 		}
 
@@ -84,6 +85,33 @@ public sealed class Cache
 
 	/// <summary>Absolute path of settings.json.</summary>
 	public string FilePath { get; }
+
+	/// <summary>UI language code (e.g. "en", "es"). Stored in settings.json.</summary>
+	public string Language
+	{
+		get
+		{
+			lock( m_Lock )
+			{
+				string? value = m_Root.Value<string>( LanguageKey );
+				return string.IsNullOrWhiteSpace( value ) ? "en" : value.Trim().ToLowerInvariant();
+			}
+		}
+		set
+		{
+			lock( m_Lock )
+			{
+				if( string.IsNullOrWhiteSpace( value ) )
+				{
+					m_Root.Remove( LanguageKey );
+				}
+				else
+				{
+					m_Root[LanguageKey] = value.Trim().ToLowerInvariant();
+				}
+			}
+		}
+	}
 
 	/// <summary>
 	/// Free-form JSON object where tools and other components can store their settings.
@@ -204,7 +232,7 @@ public sealed class Cache
 			}
 			catch( Exception error ) when( error is JsonException or InvalidCastException or FormatException )
 			{
-				m_Log?.Warning( $"Invalid cached value for '{key}': {error.Message}" );
+				m_Log?.Warning( "log.invalid_cached_value", "Invalid cached value for '{0}': {1}", key, error.Message );
 				return defaultValue;
 			}
 		}
@@ -297,7 +325,7 @@ public sealed class Cache
 			}
 			catch( Exception error ) when( error is IOException or UnauthorizedAccessException )
 			{
-				m_Log?.Warning( $"Could not save {SettingsFileName}: {error.Message}" );
+				m_Log?.Warning( "log.cache_save_failed", "Could not save {0}: {1}", SettingsFileName, error.Message );
 			}
 		}
 	}
@@ -410,11 +438,11 @@ public sealed class Cache
 				return root;
 			}
 
-			throw new JsonReaderException( $"{SettingsFileName} must contain a JSON object." );
+			throw new JsonReaderException( Sentences.FormatFallback( "{0} must contain a JSON object.", SettingsFileName ) );
 		}
 		catch( Exception error ) when( error is IOException or UnauthorizedAccessException or JsonException )
 		{
-			log?.Warning( $"Could not read {SettingsFileName} ({error.Message}). Starting with a fresh cache." );
+			log?.Warning( "log.cache_read_failed", "Could not read {0} ({1}). Starting with a fresh cache.", SettingsFileName, error.Message );
 			BackupCorruptFile( filePath );
 			JObject fresh = new JObject();
 
@@ -424,7 +452,7 @@ public sealed class Cache
 			}
 			catch( Exception writeError ) when( writeError is IOException or UnauthorizedAccessException )
 			{
-				log?.Warning( $"Could not create {SettingsFileName}: {writeError.Message}" );
+				log?.Warning( "log.cache_create_failed", "Could not create {0}: {1}", SettingsFileName, writeError.Message );
 			}
 
 			return fresh;

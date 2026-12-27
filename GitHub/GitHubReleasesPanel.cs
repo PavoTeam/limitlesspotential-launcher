@@ -41,42 +41,42 @@ internal sealed class GitHubReleasesPanel
 	{
 		GitHubReleaseCatalog catalog = m_App.GitHubReleases;
 
-		ImGui.TextUnformatted( "Release catalog" );
+		ImGui.TextUnformatted( m_App.Sentences.Get( "releases.catalog", "Release catalog" ) );
 		ImGui.SameLine();
 
-		if( ImGui.SmallButton( "Check##githubReleases" ) )
+		if( ImGui.SmallButton( m_App.Sentences.Get( "releases.check", "Check" ) + "##githubReleases" ) )
 		{
 			catalog.Refresh();
 		}
 
 		if( ImGui.IsItemHovered() )
 		{
-			ImGui.SetTooltip( "Check all release repositories for new releases." );
+			ImGui.SetTooltip( m_App.Sentences.Get( "releases.check_tooltip", "Check all release repositories for new releases." ) );
 		}
 
 		if( catalog.IsLoading )
 		{
-			TextWrappedDisabled( "Checking..." );
+			TextWrappedDisabled( m_App.Sentences.Get( "releases.checking", "Checking..." ) );
 		}
 		else if( catalog.Loaded )
 		{
-			string status = $"{catalog.Releases.Count} release(s)";
+			string status = m_App.Sentences.Get( "releases.count", "{0} release(s)", catalog.Releases.Count );
 
 			if( catalog.FromCache )
 			{
-				status += " · cached";
+				status += " - " + m_App.Sentences.Get( "releases.cached", "cached" );
 			}
 
 			if( catalog.LastChecked is { } lastChecked )
 			{
-				status += $" · last checked {lastChecked:HH:mm:ss}";
+				status += " - " + m_App.Sentences.Get( "releases.last_checked", "last checked {0:HH:mm:ss}", lastChecked.ToLocalTime() );
 			}
 
 			TextWrappedDisabled( status );
 		}
 		else
 		{
-			TextWrappedDisabled( "Releases have not been checked yet." );
+			TextWrappedDisabled( m_App.Sentences.Get( "releases.not_checked", "Releases have not been checked yet." ) );
 		}
 
 		ImGui.BeginChild( "##githubReleaseList", new Vector2( 0, Math.Clamp( ImGui.GetContentRegionAvail().Y * 0.45f, 160f, 260f ) ), true, ImGuiWindowFlags.HorizontalScrollbar );
@@ -96,27 +96,27 @@ internal sealed class GitHubReleasesPanel
 
 	private void DrawInternalGroup( IReadOnlyList<ReleaseRepositoryStatus> statuses )
 	{
-		ImGui.TextColored( Theme.InternalColor, "Internal releases" );
+		ImGui.TextColored( Theme.InternalColor, m_App.Sentences.Get( "releases.internal_title", "Internal releases" ) );
 		ImGui.SameLine();
 
 		if( !m_App.GitHub.IsSignedIn )
 		{
-			ImGui.TextDisabled( "· sign in to show them" );
-			return;
+			ImGui.TextDisabled( m_App.Sentences.Get( "releases.sign_in_hint", "- sign in to show them" ) );
+return;
 		}
 
 		if( m_App.GitHubReleases.InternalAccessDenied )
 		{
-			ImGui.TextColored( Theme.WarningColor, "· no read access" );
-		}
+			ImGui.TextColored( Theme.WarningColor, m_App.Sentences.Get( "releases.no_access", "- no read access" ) );
+}
 		else if( !m_App.GitHubReleases.InternalVerified )
 		{
-			ImGui.TextDisabled( "· access not checked yet" );
-		}
+			ImGui.TextDisabled( m_App.Sentences.Get( "releases.access_not_checked", "- access not checked yet" ) );
+}
 		else
 		{
-			ImGui.TextColored( Theme.SuccessColor, "· read access granted" );
-		}
+			ImGui.TextColored( Theme.SuccessColor, m_App.Sentences.Get( "releases.access_granted", "- read access granted" ) );
+}
 
 		foreach( ReleaseRepositoryStatus status in statuses )
 		{
@@ -128,7 +128,7 @@ internal sealed class GitHubReleasesPanel
 	{
 		if( status.Repository.IsInternal )
 		{
-			TextWrappedColored( $"{status.Repository.FullName} · internal", Theme.InternalColor );
+			TextWrappedColored( m_App.Sentences.Get( "releases.repo_internal", "{0} - internal", status.Repository.FullName ), Theme.InternalColor );
 		}
 		else
 		{
@@ -137,29 +137,29 @@ internal sealed class GitHubReleasesPanel
 
 		if( status.IsLoading )
 		{
-			TextWrappedDisabled( "  checking..." );
+			TextWrappedDisabled( m_App.Sentences.Get( "releases.repo_checking", "  checking..." ) );
 			return;
 		}
 
 		if( status.AccessDenied )
 		{
-			TextWrappedColored( "  no read access", Theme.WarningColor );
+			TextWrappedColored( m_App.Sentences.Get( "releases.repo_no_access", "  no read access" ), Theme.WarningColor );
 			return;
 		}
 
 		if( status.Error is { } error )
 		{
-			TextWrappedColored( $"  {error}", Theme.ErrorColor );
+			TextWrappedColored( m_App.Sentences.Get( "releases.repo_error", "  {0}", error ), Theme.ErrorColor );
 			return;
 		}
 
 		if( status.Releases.Count == 0 )
 		{
-			TextWrappedDisabled( status.Loaded ? "  no releases" : "  not checked" );
+			TextWrappedDisabled( status.Loaded ? m_App.Sentences.Get( "releases.repo_no_releases", "  no releases" ) : m_App.Sentences.Get( "releases.repo_not_checked", "  not checked" ) );
 			return;
 		}
 
-		TextWrappedDisabled( $"  {status.Releases.Count} release(s)" );
+		TextWrappedDisabled( m_App.Sentences.Get( "releases.repo_count", "  {0} release(s)", status.Releases.Count ) );
 
 		for( int i = 0; i < status.Releases.Count; i++ )
 		{
@@ -194,7 +194,7 @@ internal sealed class GitHubReleasesPanel
 
 		if( entry.IsPrerelease )
 		{
-			metadata += "  [pre-release]";
+			metadata += m_App.Sentences.Get( "packages.prerelease", " [prerelease]" );
 		}
 
 		if( entry.Release.PublishedAt is { } publishedAt )
@@ -209,9 +209,9 @@ internal sealed class GitHubReleasesPanel
 
 		if( installable )
 		{
-			if( ImGui.SmallButton( $"Install##install{entry.Repository.Name}{entry.TagText}" ) )
+			if( ImGui.SmallButton( m_App.Sentences.Get( "releases.install_btn", "Install" ) + $"##install{entry.Repository.Name}{entry.TagText}" ) )
 			{
-				m_App.Packages.InstallRelease( entry, ReleaseCatalogOptions.Description( entry.PackageName ) );
+				m_App.Packages.InstallRelease( entry, ReleaseCatalogOptions.Description( entry.PackageName, m_App.Sentences ) );
 			}
 		}
 
@@ -222,7 +222,7 @@ internal sealed class GitHubReleasesPanel
 				ImGui.SameLine();
 			}
 
-			if( ImGui.SmallButton( $"Open##open{entry.Repository.Name}{entry.TagText}" ) )
+			if( ImGui.SmallButton( m_App.Sentences.Get( "releases.open_btn", "Open" ) + $"##open{entry.Repository.Name}{entry.TagText}" ) )
 			{
 				UrlLauncher.Open( m_App, releaseUrl );
 			}
@@ -230,7 +230,7 @@ internal sealed class GitHubReleasesPanel
 
 		foreach( GitHubReleaseAsset asset in entry.Release.Assets )
 		{
-			TextWrappedDisabled( $"  - {asset.Name ?? "(unnamed asset)"} ({FormatSize( asset.Size )})" );
+			TextWrappedDisabled( m_App.Sentences.Get( "releases.asset_line", "  - {0} ({1})", asset.Name ?? m_App.Sentences.Get( "releases.asset_unnamed", "(unnamed asset)" ), FormatSize( asset.Size ) ) );
 		}
 
 		ImGui.Spacing();
