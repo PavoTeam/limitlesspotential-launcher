@@ -156,7 +156,7 @@ internal sealed class OptionsBar
 
 		if( auth.IsSignedIn )
 		{
-			if( ImGui.MenuItem( $"Log out {auth.Login ?? "unknown"}" ) )
+			if( ImGui.MenuItem( $"Log out from @{auth.Login ?? "unknown"}" ) )
 			{
 				SignOut();
 			}
@@ -168,7 +168,7 @@ internal sealed class OptionsBar
 				m_GitHubLogin.Open();
 			}
 
-			if( ImGui.MenuItem( "Cancel sign in" ) )
+			if( ImGui.MenuItem( "Cancel sign in..." ) )
 			{
 				auth.CancelSignIn();
 			}

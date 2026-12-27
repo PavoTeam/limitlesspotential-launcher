@@ -1,3 +1,10 @@
+# 26/12/2026
+- Expose Discord Rich Presence to be updated anywhere in the source.
+- Added a toggle button for Discord Rich Presence.
+- Added a task bar on top for settings.
+- Implemented a user-cache context for persistent user-settings.
+- Added a icon to the program.
+
 # 21/12/2026
 - Allow launcher to be run as a CLI.
 - Implement a tooling context to run tools from the launcher.

@@ -3,6 +3,7 @@
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0</TargetFramework>
     <AssemblyName>LPLauncher</AssemblyName>
+    <ApplicationIcon>$(MSBuildProjectDirectory)/../../assets/icon.ico</ApplicationIcon>
     <OutputPath>$(MSBuildProjectDirectory)/../../build/Release/</OutputPath>
     <PublishDir Condition="'$(RuntimeIdentifier)' == 'linux-x64'">$(MSBuildProjectDirectory)/../../build/Release/linux/</PublishDir>
     <PublishDir Condition="'$(RuntimeIdentifier)' == 'win-x64'">$(MSBuildProjectDirectory)/../../build/Release/windows/</PublishDir>
