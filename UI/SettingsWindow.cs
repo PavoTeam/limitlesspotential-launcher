@@ -46,13 +46,18 @@ internal sealed class SettingsWindow
 
 	private readonly LauncherApp m_App;
 	private bool m_Visible;
+	private bool m_FocusRequested;
 
 	public SettingsWindow( LauncherApp app )
 	{
 		m_App = app;
 	}
 
-	public void Open() => m_Visible = true;
+	public void Open()
+	{
+		m_Visible = true;
+		m_FocusRequested = true;
+	}
 
 	public void Draw()
 	{
@@ -62,6 +67,12 @@ internal sealed class SettingsWindow
 		}
 
 		ImGui.SetNextWindowSize( new Vector2( 480, 360 ), ImGuiCond.FirstUseEver );
+
+		if( m_FocusRequested )
+		{
+			ImGui.SetNextWindowFocus();
+			m_FocusRequested = false;
+		}
 
 		if( !ImGui.Begin( "Settings##launcherSettings", ref m_Visible, ImGuiWindowFlags.NoSavedSettings ) )
 		{

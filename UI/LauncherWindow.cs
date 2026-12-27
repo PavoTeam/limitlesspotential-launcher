@@ -37,6 +37,7 @@ internal sealed class LauncherWindow
 		ImGuiWindowFlags.NoResize |
 		ImGuiWindowFlags.NoSavedSettings |
 		ImGuiWindowFlags.NoCollapse |
+		ImGuiWindowFlags.NoBringToFrontOnFocus |
 		ImGuiWindowFlags.NoNavFocus;
 
 	private readonly LauncherApp m_App;
