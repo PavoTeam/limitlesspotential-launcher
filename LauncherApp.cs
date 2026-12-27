@@ -30,13 +30,14 @@ using Launcher.Packages;
 
 namespace Launcher;
 
-internal sealed class LauncherApp
+internal sealed class LauncherApp : IDisposable
 {
 	private bool m_HalfLifeDirectoryDetected;
 	private bool m_ReleaseCheckStarted;
 	private bool m_WasSignedIn;
+	private bool m_Disposed;
 
-	public LauncherApp( bool echoToConsole = false, Cache? cache = null )
+	public LauncherApp( bool echoToConsole = false, Cache? cache = null, bool enableDiscord = true )
 	{
 		Log = new LauncherLog( echoToConsole );
 		Cache = cache ?? new Cache( null, Log );
@@ -44,6 +45,7 @@ internal sealed class LauncherApp
 		GitHub = new GitHubAuth( new GitHubTokenStore() );
 		GitHubReleases = new GitHubReleaseCatalog( GitHub );
 		Packages = new PackageCatalog( GitHub, GitHubReleases );
+		DiscordPresence = enableDiscord ? new DiscordRPC( this ) : null;
 
 		GitHub.RestoreSession();
 	}
@@ -51,6 +53,9 @@ internal sealed class LauncherApp
 	public LauncherLog Log { get; }
 
 	public Cache Cache { get; }
+
+	/// <summary>Shared Discord Rich Presence instance; null in CLI mode.</summary>
+	public DiscordRPC? DiscordPresence { get; }
 
 	/// <summary>Set by the UI host so background tools can ask interactive questions. Null in CLI mode.</summary>
 	public IToolDialogs? Dialogs { get; set; }
@@ -128,12 +133,12 @@ internal sealed class LauncherApp
 		}
 	}
 
-	public void DetectHalfLifeDirectory()
+	public bool GameDirectoryIsValid => m_HalfLifeDirectoryDetected;
+
+	public bool DetectHalfLifeDirectory()
 	{
 		if( m_HalfLifeDirectoryDetected )
-		{
-			return;
-		}
+			return true;
 
 		m_HalfLifeDirectoryDetected = true;
 
@@ -159,8 +164,10 @@ internal sealed class LauncherApp
 		if( executablePath is not null )
 		{
 			Log.Success( $"Half-Life auto-detected: {executablePath}" );
+			return true;
 		}
-		else if( !string.IsNullOrWhiteSpace( HalfLifeDirectory ) )
+
+		if( !string.IsNullOrWhiteSpace( HalfLifeDirectory ) )
 		{
 			Log.Warning( $"Steam folder found but no Half-Life executable in: {HalfLifeDirectory}" );
 		}
@@ -168,6 +175,8 @@ internal sealed class LauncherApp
 		{
 			Log.Warning( "Half-Life was not auto-detected. Select the game folder manually." );
 		}
+
+		return false;
 	}
 
 	/// <summary>
@@ -185,6 +194,8 @@ internal sealed class LauncherApp
 			Log.Warning( $"No {string.Join( " or ", GameLocator.Executables )} was found in: {path}" );
 		}
 
+		m_HalfLifeDirectoryDetected = valid;
+
 		return valid;
 	}
 
@@ -196,5 +207,16 @@ internal sealed class LauncherApp
 	public void ResumeFromGameRun()
 	{
 		Packages.ResumeAfterGame();
+	}
+
+	public void Dispose()
+	{
+		if( m_Disposed )
+		{
+			return;
+		}
+
+		m_Disposed = true;
+		DiscordPresence?.Dispose();
 	}
 }

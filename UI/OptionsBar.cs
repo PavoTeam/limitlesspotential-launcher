@@ -76,14 +76,14 @@ internal sealed class OptionsBar
 			return;
 		}
 
-		if( ImGui.MenuItem( "Launch Half-Life" ) )
+		if( m_App.GameDirectoryIsValid && ImGui.MenuItem( "Launch Half-Life" ) )
 		{
 			LaunchGame();
 		}
 
-		if( ImGui.MenuItem( "Path..." ) )
+		if( ImGui.MenuItem( "Exit" ) )
 		{
-			OpenGameDirectoryBrowser();
+			m_App.RequestExit();
 		}
 
 		ImGui.EndMenu();
@@ -125,12 +125,7 @@ internal sealed class OptionsBar
 
 		if( ImGui.BeginMenu( "Game" ) )
 		{
-			if( ImGui.MenuItem( "Launch Half-Life" ) )
-			{
-				LaunchGame();
-			}
-
-			if( ImGui.MenuItem( "Path..." ) )
+			if( ImGui.MenuItem( "Game Path" ) )
 			{
 				OpenGameDirectoryBrowser();
 			}
@@ -140,17 +135,12 @@ internal sealed class OptionsBar
 
 		DrawGithubMenu();
 
-		if( ImGui.MenuItem( "Logging" ) )
+		if( ImGui.MenuItem( "Config" ) )
 		{
 			m_Settings.Open();
 		}
 
 		ImGui.Separator();
-
-		if( ImGui.MenuItem( "Exit" ) )
-		{
-			m_App.RequestExit();
-		}
 
 		ImGui.EndMenu();
 	}

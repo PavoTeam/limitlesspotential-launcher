@@ -23,7 +23,6 @@ SOFTWARE.
 **/
 
 using System.Runtime.InteropServices;
-using Launcher.Diagnostics;
 using Launcher.Updates;
 
 namespace Launcher;
@@ -47,7 +46,7 @@ internal static class Program
 			EnsureCliConsole();
 		}
 
-		LauncherApp app = new LauncherApp( echoToConsole: args.Length > 0 );
+		using LauncherApp app = new LauncherApp( echoToConsole: args.Length > 0, enableDiscord: args.Length == 0 );
 
 		try
 		{
@@ -57,7 +56,6 @@ internal static class Program
 			}
 
 			app.Log.Print( $"Launcher {g_ProjectInfo.Version} starting on {RuntimeInformation.OSDescription} ({RuntimeInformation.ProcessArchitecture})." );
-			using Discord discord = new Discord();
 			UI.LauncherWindowHost.Run( app );
 			return 0;
 		}

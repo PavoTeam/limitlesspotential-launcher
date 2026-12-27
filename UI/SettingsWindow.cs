@@ -71,15 +71,21 @@ internal sealed class SettingsWindow
 
 		if( ImGui.BeginTabBar( "##settingsTabs" ) )
 		{
+			if( ImGui.BeginTabItem( "General" ) )
+			{
+				DrawGeneralTab();
+				ImGui.EndTabItem();
+			}
+
 			if( ImGui.BeginTabItem( "Logging" ) )
 			{
 				DrawLoggingTab();
 				ImGui.EndTabItem();
 			}
 
-			if( ImGui.BeginTabItem( "General" ) )
+			if( ImGui.BeginTabItem( "Discord" ) )
 			{
-				DrawGeneralTab();
+				DrawDiscordRPC();
 				ImGui.EndTabItem();
 			}
 
@@ -122,6 +128,33 @@ internal sealed class SettingsWindow
 		{
 			m_App.Cache.ResetLogLevels();
 			m_App.Cache.Save();
+		}
+	}
+
+	private void DrawDiscordRPC()
+	{
+		if( m_App.DiscordPresence is { } discord )
+		{
+			bool enabled = discord.IsEnabled;
+
+			if( ImGui.Checkbox( "Discord RPC##settingsDiscordRpc", ref enabled ) )
+			{
+				if( enabled )
+				{
+					discord.Enable();
+				}
+				else
+				{
+					discord.Disable();
+				}
+			}
+
+			if( ImGui.IsItemHovered() )
+			{
+				ImGui.SetTooltip( "Toggle Discord Rich Presence." );
+			}
+
+			ImGui.Separator();
 		}
 	}
 
