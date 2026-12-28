@@ -33,15 +33,15 @@ namespace Launcher.UI;
 /// </summary>
 internal sealed class SettingsWindow
 {
-	private static readonly ( LogLevel Level, string Description )[] LogLevels =
+	private static readonly LogLevel[] LogLevels =
 	{
-		( LogLevel.Trace, "Fine-grained tracing details." ),
-		( LogLevel.Debug, "Diagnostic messages for debugging." ),
-		( LogLevel.Info, "Informational messages." ),
-		( LogLevel.Success, "Successful operation confirmations." ),
-		( LogLevel.Warning, "Recoverable issues and warnings." ),
-		( LogLevel.Error, "Errors that stopped an operation." ),
-		( LogLevel.Critical, "Severe failures." )
+		LogLevel.Trace,
+		LogLevel.Debug,
+		LogLevel.Info,
+		LogLevel.Success,
+		LogLevel.Warning,
+		LogLevel.Error,
+		LogLevel.Critical
 	};
 
 	private readonly LauncherApp m_App;
@@ -74,30 +74,28 @@ internal sealed class SettingsWindow
 			m_FocusRequested = false;
 		}
 
-		string title = m_App.Sentences.Get( "settings.title", "Settings" ) + "##launcherSettings";
+		string title = Sentences.Get( "settings.title" ) + "##launcherSettings";
 		if( !ImGui.Begin( title, ref m_Visible, ImGuiWindowFlags.NoSavedSettings ) )
 		{
 			ImGui.End();
 			return;
 		}
 
-		Sentences t = m_App.Sentences;
-
 		if( ImGui.BeginTabBar( "##settingsTabs" ) )
 		{
-			if( ImGui.BeginTabItem( t.Get( "settings.tab.general", "General" ) ) )
+			if( ImGui.BeginTabItem( Sentences.Get( "settings.tab.general" ) ) )
 			{
 				DrawGeneralTab();
 				ImGui.EndTabItem();
 			}
 
-			if( ImGui.BeginTabItem( t.Get( "settings.tab.logging", "Logging" ) ) )
+			if( ImGui.BeginTabItem( Sentences.Get( "settings.tab.logging" ) ) )
 			{
 				DrawLoggingTab();
 				ImGui.EndTabItem();
 			}
 
-			if( ImGui.BeginTabItem( t.Get( "settings.tab.discord", "Discord" ) ) )
+			if( ImGui.BeginTabItem( Sentences.Get( "settings.tab.discord" ) ) )
 			{
 				DrawDiscordRPC();
 				ImGui.EndTabItem();
@@ -111,16 +109,15 @@ internal sealed class SettingsWindow
 
 	private void DrawLoggingTab()
 	{
-		Sentences t = m_App.Sentences;
-		ImGui.TextWrapped( t.Get( "settings.logging.description", "Choose which log levels appear in the console. Print messages are always shown." ) );
+		ImGui.TextWrapped( Sentences.Get( "settings.logging.description" ) );
 		ImGui.Separator();
 
 		for( int i = 0; i < LogLevels.Length; i++ )
 		{
-			( LogLevel level, string fallbackDescription ) = LogLevels[i];
+			LogLevel level = LogLevels[i];
 			string key = level.ToString().ToLowerInvariant();
-			string label = t.Get( $"loglevel.{key}", level.ToString() );
-			string description = t.Get( $"loglevel.{key}.description", fallbackDescription );
+			string label = Sentences.Get( $"loglevel.{key}", level.ToString() );
+			string description = Sentences.Get( $"loglevel.{key}.description" );
 			string id = "##loglevel_" + key;
 
 			ImGui.ColorButton( "##logcolor_" + i, LogLevelColors.Get( level ), ImGuiColorEditFlags.NoTooltip, new Vector2( 14, 14 ) );
@@ -142,7 +139,7 @@ internal sealed class SettingsWindow
 
 		ImGui.Separator();
 
-		if( ImGui.Button( t.Get( "settings.logging.enable_all", "Enable all" ) ) )
+		if( ImGui.Button( Sentences.Get( "settings.logging.enable_all" ) ) )
 		{
 			m_App.Cache.ResetLogLevels();
 			m_App.Cache.Save();
@@ -153,10 +150,9 @@ internal sealed class SettingsWindow
 	{
 		if( m_App.DiscordPresence is { } discord )
 		{
-			Sentences t = m_App.Sentences;
 			bool enabled = discord.IsEnabled;
 
-			if( ImGui.Checkbox( t.Get( "settings.discord_rpc", "Discord RPC" ) + "##settingsDiscordRpc", ref enabled ) )
+			if( ImGui.Checkbox( Sentences.Get( "settings.discord_rpc" ) + "##settingsDiscordRpc", ref enabled ) )
 			{
 				if( enabled )
 				{
@@ -170,7 +166,7 @@ internal sealed class SettingsWindow
 
 			if( ImGui.IsItemHovered() )
 			{
-				ImGui.SetTooltip( t.Get( "settings.discord_rpc.tooltip", "Toggle Discord Rich Presence." ) );
+				ImGui.SetTooltip( Sentences.Get( "settings.discord_rpc.tooltip" ) );
 			}
 
 			ImGui.Separator();
@@ -179,10 +175,9 @@ internal sealed class SettingsWindow
 
 	private void DrawGeneralTab()
 	{
-		Sentences t = m_App.Sentences;
-		ImGui.TextWrapped( t.Get( "settings.general.settings_file", "Settings file: {0}", m_App.Cache.FilePath ) );
-		string gameDir = m_App.HalfLifeDirectory ?? t.Get( "settings.general.game_directory.not_set", "(not set)" );
-		ImGui.TextWrapped( t.Get( "settings.general.game_directory", "Game directory: {0}", gameDir ) );
-		ImGui.TextDisabled( t.Get( "settings.general.autosave", "Changes to settings.json are saved automatically." ) );
+		ImGui.TextWrapped( Sentences.Get( "settings.general.settings_file", m_App.Cache.FilePath ) );
+		string gameDir = m_App.HalfLifeDirectory ?? Sentences.Get( "settings.general.game_directory.not_set" );
+		ImGui.TextWrapped( Sentences.Get( "settings.general.game_directory", gameDir ) );
+		ImGui.TextDisabled( Sentences.Get( "settings.general.autosave" ) );
 	}
 }

@@ -23,7 +23,6 @@ SOFTWARE.
 **/
 
 using ImGuiNET;
-using Launcher.Diagnostics;
 using Launcher.Game;
 using Launcher.GitHub;
 using Launcher.Models;
@@ -72,19 +71,17 @@ internal sealed class OptionsBar
 
 	private void DrawGameMenu()
 	{
-		Sentences t = m_App.Sentences;
-
-		if( !ImGui.BeginMenu( t.Get( "menu.game", "Game" ) ) )
+		if( !ImGui.BeginMenu( Sentences.Get( "menu.game" ) ) )
 		{
 			return;
 		}
 
-		if( m_App.GameDirectoryIsValid && ImGui.MenuItem( t.Get( "menu.launch_half_life", "Launch Half-Life" ) ) )
+		if( m_App.GameDirectoryIsValid && ImGui.MenuItem( Sentences.Get( "menu.launch_half_life" ) ) )
 		{
 			LaunchGame();
 		}
 
-		if( ImGui.MenuItem( t.Get( "menu.exit", "Exit" ) ) )
+		if( ImGui.MenuItem( Sentences.Get( "menu.exit" ) ) )
 		{
 			m_App.RequestExit();
 		}
@@ -94,9 +91,7 @@ internal sealed class OptionsBar
 
 	private void DrawToolsMenu()
 	{
-		Sentences t = m_App.Sentences;
-
-		if( !ImGui.BeginMenu( t.Get( "menu.tools", "Tools" ) ) )
+		if( !ImGui.BeginMenu( Sentences.Get( "menu.tools" ) ) )
 		{
 			return;
 		}
@@ -105,7 +100,7 @@ internal sealed class OptionsBar
 
 		if( tools.Count == 0 )
 		{
-			ImGui.MenuItem( t.Get( "menu.no_tools", "No tools available" ), enabled: false );
+			ImGui.MenuItem( Sentences.Get( "menu.no_tools" ), enabled: false );
 		}
 		else
 		{
@@ -123,16 +118,14 @@ internal sealed class OptionsBar
 
 	private void DrawSettingsMenu()
 	{
-		Sentences t = m_App.Sentences;
-
-		if( !ImGui.BeginMenu( t.Get( "menu.settings", "Settings" ) ) )
+		if( !ImGui.BeginMenu( Sentences.Get( "menu.settings" ) ) )
 		{
 			return;
 		}
 
-		if( ImGui.BeginMenu( t.Get( "menu.game", "Game" ) ) )
+		if( ImGui.BeginMenu( Sentences.Get( "menu.game" ) ) )
 		{
-			if( ImGui.MenuItem( t.Get( "menu.game_path", "Game Path" ) ) )
+			if( ImGui.MenuItem( Sentences.Get( "menu.game_path" ) ) )
 			{
 				OpenGameDirectoryBrowser();
 			}
@@ -143,7 +136,7 @@ internal sealed class OptionsBar
 		DrawGithubMenu();
 		DrawLanguageMenu();
 
-		if( ImGui.MenuItem( t.Get( "menu.config", "Config" ) ) )
+		if( ImGui.MenuItem( Sentences.Get( "menu.config" ) ) )
 		{
 			m_Settings.Open();
 		}
@@ -155,22 +148,20 @@ internal sealed class OptionsBar
 
 	private void DrawLanguageMenu()
 	{
-		Sentences t = m_App.Sentences;
-
-		if( !ImGui.BeginMenu( t.Get( "menu.language", "Language" ) ) )
+		if( !ImGui.BeginMenu( Sentences.Get( "menu.language" ) ) )
 		{
 			return;
 		}
 
-		foreach( LanguageInfo language in t.AvailableLanguages )
+		foreach( string code in Sentences.AvailableLanguages )
 		{
-			bool selected = string.Equals( t.Language, language.Code, StringComparison.OrdinalIgnoreCase );
-			string label = t.DisplayName( language ) + "##lang_" + language.Code;
+			bool selected = string.Equals( Sentences.Language, code, StringComparison.OrdinalIgnoreCase );
+			string label = Sentences.Get( $"lang_{code}" ) + "##lang_" + code;
 
 			if( ImGui.MenuItem( label, string.Empty, selected, true ) && !selected )
 			{
-				t.SetLanguage( language.Code );
-				m_App.Cache.Language = language.Code;
+				Sentences.SetLanguage( code );
+				m_App.Cache.Language = code;
 				m_App.Cache.Save();
 			}
 		}
@@ -180,9 +171,7 @@ internal sealed class OptionsBar
 
 	private void DrawGithubMenu()
 	{
-		Sentences t = m_App.Sentences;
-
-		if( !ImGui.BeginMenu( t.Get( "menu.github", "Github" ) ) )
+		if( !ImGui.BeginMenu( Sentences.Get( "menu.github" ) ) )
 		{
 			return;
 		}
@@ -191,7 +180,7 @@ internal sealed class OptionsBar
 
 		if( auth.IsSignedIn )
 		{
-			string logout = t.Get( "github.logout", "Log out from @{0}", auth.Login ?? t.Get( "github.unknown_user", "unknown" ) );
+			string logout = Sentences.Get( "github.logout", auth.Login ?? Sentences.Get( "github.unknown_user" ) );
 			if( ImGui.MenuItem( logout ) )
 			{
 				SignOut();
@@ -199,19 +188,19 @@ internal sealed class OptionsBar
 		}
 		else if( auth.IsBusy )
 		{
-			if( ImGui.MenuItem( t.Get( "github.show_device_code", "Show device code..." ) ) )
+			if( ImGui.MenuItem( Sentences.Get( "github.show_device_code" ) ) )
 			{
 				m_GitHubLogin.Open();
 			}
 
-			if( ImGui.MenuItem( t.Get( "github.cancel_sign_in", "Cancel sign in..." ) ) )
+			if( ImGui.MenuItem( Sentences.Get( "github.cancel_sign_in" ) ) )
 			{
 				auth.CancelSignIn();
 			}
 		}
 		else
 		{
-			if( ImGui.MenuItem( t.Get( "github.login", "Log in" ) ) )
+			if( ImGui.MenuItem( Sentences.Get( "github.login" ) ) )
 			{
 				auth.BeginSignIn();
 				m_GitHubLogin.Open();
@@ -238,7 +227,7 @@ internal sealed class OptionsBar
 	private void OpenGameDirectoryBrowser()
 	{
 		m_PathBrowser.Open( PathBrowser.Mode.Directory, onSelected: path => m_App.SetHalfLifeDirectory( path ) );
-		m_App.Log.Print( "log.opening_dir_browser", "Opening the directory browser." );
+		m_App.Log.Print( "log.opening_dir_browser" );
 	}
 
 	private void LaunchGame()

@@ -49,28 +49,28 @@ internal sealed class PackagesPanel
 	{
 		PackageCatalog catalog = m_App.Packages;
 
-		ImGui.SelectableText( m_App.Sentences.Get( "packages.title", "Packages" ) );
+		ImGui.SelectableText( Sentences.Get( "packages.title" ) );
 		ImGui.SameLine();
 
-		if( ImGui.SmallButton( m_App.Sentences.Get( "packages.refresh", "Refresh" ) + "##packages" ) )
+		if( ImGui.SmallButton( Sentences.Get( "packages.refresh" ) + "##packages" ) )
 		{
 			catalog.Refresh();
 		}
 
 		ImGui.SameLine();
 
-		if( ImGui.SmallButton( m_App.Sentences.Get( "packages.check_releases", "Check releases" ) + "##packages" ) )
+		if( ImGui.SmallButton( Sentences.Get( "packages.check_releases" ) + "##packages" ) )
 		{
 			m_App.GitHubReleases.Refresh();
 		}
 
-		ImGui.TextDisabled( catalog.HasManifest ? m_App.Sentences.Get( "packages.source_manifest", "Source: lp/manifest.json" ) : m_App.Sentences.Get( "packages.source_default", "Source: package.json / built-in catalog" ) );
+		ImGui.TextDisabled( Sentences.Get( catalog.HasManifest ? "packages.source_manifest" : "packages.source_default" ) );
 
 		IReadOnlyList<PackageStatus> statuses = Array.Empty<PackageStatus>();
 
 		if( catalog.IsLoading )
 		{
-			ImGui.TextDisabled( m_App.Sentences.Get( "packages.loading_status", "Loading packages..." ) );
+			ImGui.TextDisabled( Sentences.Get( "packages.loading_status" ) );
 		}
 		else if( catalog.Error is { } error )
 		{
@@ -78,7 +78,7 @@ internal sealed class PackagesPanel
 		}
 		else if( !catalog.Loaded )
 		{
-			ImGui.TextDisabled( m_App.Sentences.Get( "packages.none_loaded", "Packages have not been loaded yet." ) );
+			ImGui.TextDisabled( Sentences.Get( "packages.none_loaded" ) );
 		}
 		else
 		{
@@ -86,7 +86,7 @@ internal sealed class PackagesPanel
 
 			if( statuses.Count == 0 )
 			{
-				ImGui.TextDisabled( m_App.Sentences.Get( "packages.no_objects", "No package objects were found." ) );
+				ImGui.TextDisabled( Sentences.Get( "packages.no_objects" ) );
 			}
 
 			for( int index = 0; index < statuses.Count; index++ )
@@ -97,7 +97,7 @@ internal sealed class PackagesPanel
 
 		if( catalog.IsInstalling )
 		{
-			ImGui.SelectableTextColored( m_App.Sentences.Get( "packages.installing", "Installing {0}...", catalog.InstallingPackage ?? "package" ), Theme.WarningColor );
+			ImGui.SelectableTextColored( Sentences.Get( "packages.installing", catalog.InstallingPackage ?? "package" ), Theme.WarningColor );
 		}
 		else if( catalog.InstallMessage is { } installMessage )
 		{
@@ -111,7 +111,7 @@ internal sealed class PackagesPanel
 
 	private void DrawPackage( PackageStatus status, int index )
 	{
-		string channel = status.LatestEntry?.IsInternal == true ? m_App.Sentences.Get( "packages.channel_internal_short", " [internal]" ) : string.Empty;
+		string channel = status.LatestEntry?.IsInternal == true ? Sentences.Get( "packages.channel_internal_short" ) : string.Empty;
 
 		string label = status.IsUpdateAvailable
 			? $"{status.Name}  {status.InstalledText} -> {status.LatestText}{channel}##package{index}"
@@ -142,29 +142,29 @@ internal sealed class PackagesPanel
 		{
 			if( status.IsUpdateAvailable )
 			{
-				ImGui.TextColored( Theme.WarningColor, m_App.Sentences.Get( "packages.new_release", "New release: {0}", status.LatestText ) );
+				ImGui.TextColored( Theme.WarningColor, Sentences.Get( "packages.new_release", status.LatestText ) );
 			}
 			else if( status.LatestRelease is not null )
 			{
-				ImGui.TextColored( Theme.SuccessColor, m_App.Sentences.Get( "packages.up_to_date", "Up to date." ) );
+				ImGui.TextColored( Theme.SuccessColor, Sentences.Get( "packages.up_to_date" ) );
 			}
 		}
 		else if( status.LatestRelease is null )
 		{
-			ImGui.TextDisabled( m_App.Sentences.Get( "packages.no_releases_hint2", "No releases loaded. Use \"Check releases\"." ) );
+			ImGui.TextDisabled( Sentences.Get( "packages.no_releases_hint2" ) );
 		}
 		else if( status.IsUpdateAvailable )
 		{
-			ImGui.TextColored( Theme.WarningColor, status.IsInstalled ? m_App.Sentences.Get( "packages.update_available", "Update available: {0}", status.LatestText ) : m_App.Sentences.Get( "packages.not_installed_latest", "Not installed; latest is {0}", status.LatestText ) );
+			ImGui.TextColored( Theme.WarningColor, Sentences.Get( status.IsInstalled ? "packages.update_available" : "packages.not_installed_latest", status.LatestText ) );
 		}
 		else
 		{
-			ImGui.TextColored( Theme.SuccessColor, m_App.Sentences.Get( "packages.up_to_date", "Up to date." ) );
+			ImGui.TextColored( Theme.SuccessColor, Sentences.Get( "packages.up_to_date" ) );
 		}
 
 		if( status.Releases.Count > 0 )
 		{
-			ImGui.TextDisabled( m_App.Sentences.Get( "packages.versions_available", "{0} version(s) available.", status.Releases.Count ) );
+			ImGui.TextDisabled( Sentences.Get( "packages.versions_available", status.Releases.Count ) );
 		}
 
 		if( !string.IsNullOrWhiteSpace( status.Description ) )
@@ -228,7 +228,7 @@ internal sealed class PackagesPanel
 			return;
 		}
 
-		ImGui.TextUnformatted( m_App.Sentences.Get( "packages.title", "Package: {0}", status.Name ) );
+		ImGui.TextUnformatted( Sentences.Get( "packages.title", status.Name ) );
 
 		if( !string.IsNullOrWhiteSpace( status.Description ) )
 		{
@@ -240,16 +240,16 @@ internal sealed class PackagesPanel
 		}
 
 		ImGui.Separator();
-		ImGui.TextUnformatted( m_App.Sentences.Get( "packages.installed_version", "Installed version: {0}", status.InstalledText ) );
-		ImGui.TextUnformatted( m_App.Sentences.Get( "packages.latest_version", "Latest available: {0}", status.LatestText ) );
+		ImGui.TextUnformatted( Sentences.Get( "packages.installed_version", status.InstalledText ) );
+		ImGui.TextUnformatted( Sentences.Get( "packages.latest_version", status.LatestText ) );
 
 		ImGui.Separator();
-		ImGui.TextUnformatted( m_App.Sentences.Get( "packages.available_versions", "Available versions" ) );
+		ImGui.TextUnformatted( Sentences.Get( "packages.available_versions" ) );
 
 		if( status.Releases.Count == 0 )
 		{
 			ImGui.PushStyleColor( ImGuiCol.Text, Theme.WarningColor );
-			ImGui.TextWrapped( m_App.Sentences.Get( "packages.no_release_info_modal", "No release information has been fetched yet. Use \"Check releases\"." ) );
+			ImGui.TextWrapped( Sentences.Get( "packages.no_release_info_modal" ) );
 			ImGui.PopStyleColor();
 		}
 		else
@@ -259,11 +259,11 @@ internal sealed class PackagesPanel
 			for( int i = 0; i < status.Releases.Count; i++ )
 			{
 				ReleaseEntry release = status.Releases[i];
-				string source = release.IsInternal ? m_App.Sentences.Get( "packages.channel_internal", "  [internal]" ) : string.Empty;
+				string source = release.IsInternal ? Sentences.Get( "packages.channel_internal" ) : string.Empty;
 				string date = release.Release.PublishedAt is { } publishedAt
 					? publishedAt.ToLocalTime().ToString( "yyyy-MM-dd HH:mm" )
-					: m_App.Sentences.Get( "packages.unknown_date", "unknown date" );
-				string prerelease = release.IsPrerelease ? m_App.Sentences.Get( "packages.prerelease2", " [pre-release]" ) : string.Empty;
+					: Sentences.Get( "packages.unknown_date" );
+				string prerelease = release.IsPrerelease ? Sentences.Get( "packages.prerelease2" ) : string.Empty;
 				string label = $"{release.VersionText}{source}  {date}{prerelease}##release{release.TagText}";
 
 				Vector4 color = release.IsInternal
@@ -286,23 +286,23 @@ internal sealed class PackagesPanel
 		if( m_SelectedRelease is { } selected )
 		{
 			ImGui.Separator();
-			ImGui.TextUnformatted( m_App.Sentences.Get( "packages.selected", "Selected: {0} ({1})", selected.VersionText, selected.ChannelText ) );
-			ImGui.TextDisabled( m_App.Sentences.Get( "packages.release_detail", "Release: {0} · {1}", selected.TagText, selected.Repository.FullName ) );
+			ImGui.TextUnformatted( Sentences.Get( "packages.selected", selected.VersionText, selected.ChannelText ) );
+			ImGui.TextDisabled( Sentences.Get( "packages.release_detail", selected.TagText, selected.Repository.FullName ) );
 
 			if( selected.Release.PublishedAt is not null )
 			{
-				ImGui.TextDisabled( m_App.Sentences.Get( "packages.published", "Published {0}", selected.Release.PublishedAt.Value.ToLocalTime().ToString( "yyyy-MM-dd HH:mm" ) ) );
+				ImGui.TextDisabled( Sentences.Get( "packages.published", selected.Release.PublishedAt.Value.ToLocalTime().ToString( "yyyy-MM-dd HH:mm" ) ) );
 			}
 
 			if( status.IsUpdateAvailable && PackageVersion.Compare( selected.Version, status.InstalledVersion ?? Array.Empty<int>() ) > 0 )
 			{
-				ImGui.TextColored( Theme.WarningColor, status.IsLauncher ? m_App.Sentences.Get( "packages.update_launcher_available", "A new launcher release is available." ) : m_App.Sentences.Get( "packages.update_available_generic", "An update is available." ) );
+				ImGui.TextColored( Theme.WarningColor, Sentences.Get( status.IsLauncher ? "packages.update_launcher_available" : "packages.update_available_generic" ) );
 			}
 
 			if( !string.IsNullOrWhiteSpace( selected.Release.Body ) )
 			{
 				ImGui.Separator();
-				ImGui.TextUnformatted( m_App.Sentences.Get( "packages.release_notes", "Release notes" ) );
+				ImGui.TextUnformatted( Sentences.Get( "packages.release_notes" ) );
 				ImGui.BeginChild( "##packageChangelog", new Vector2( -1, 160 ), true );
 				ImGui.SelectableTextWrapped( selected.Release.Body, "changelog" );
 				ImGui.EndChild();
@@ -312,19 +312,19 @@ internal sealed class PackagesPanel
 
 			if( status.IsLauncher )
 			{
-				installLabel = status.IsUpdateAvailable ? m_App.Sentences.Get( "packages.update_restart", "Update and restart" ) : m_App.Sentences.Get( "packages.install_restart", "Install and restart" );
+				installLabel = Sentences.Get( status.IsUpdateAvailable ? "packages.update_restart" : "packages.install_restart" );
 			}
 			else if( status.IsUpdateAvailable )
 			{
-				installLabel = m_App.Sentences.Get( "packages.install_selected", "Install {0}", selected.VersionText );
+				installLabel = Sentences.Get( "packages.install_selected", selected.VersionText );
 			}
 			else if( status.IsInstalled )
 			{
-				installLabel = m_App.Sentences.Get( "packages.reinstall_selected", "Reinstall {0}", selected.VersionText );
+				installLabel = Sentences.Get( "packages.reinstall_selected", selected.VersionText );
 			}
 			else
 			{
-				installLabel = m_App.Sentences.Get( "packages.install_selected", "Install {0}", selected.VersionText );
+				installLabel = Sentences.Get( "packages.install_selected", selected.VersionText );
 			}
 
 			if( ImGui.Button( installLabel ) )
@@ -340,7 +340,7 @@ internal sealed class PackagesPanel
 			{
 				ImGui.SameLine();
 
-				if( ImGui.Button( m_App.Sentences.Get( "packages.open_release", "Open release" ) ) )
+				if( ImGui.Button( Sentences.Get( "packages.open_release" ) ) )
 				{
 					UrlLauncher.Open( m_App, selected.Release.HtmlUrl );
 				}
@@ -350,7 +350,7 @@ internal sealed class PackagesPanel
 			{
 				ImGui.PushStyleColor( ImGuiCol.Text, Theme.WarningColor );
 				ImGui.PushTextWrapPos( ImGui.GetCursorPosX() + 560 );
-				ImGui.TextWrapped( m_App.Sentences.Get( "packages.restart_note", "The launcher will close, replace its files, and reopen automatically." ) );
+				ImGui.TextWrapped( Sentences.Get( "packages.restart_note" ) );
 				ImGui.PopTextWrapPos();
 				ImGui.PopStyleColor();
 			}
@@ -358,7 +358,7 @@ internal sealed class PackagesPanel
 
 		ImGui.Separator();
 
-		if( ImGui.Button( m_App.Sentences.Get( "packages.close", "Close" ) ) )
+		if( ImGui.Button( Sentences.Get( "packages.close" ) ) )
 		{
 			open = false;
 			ImGui.CloseCurrentPopup();

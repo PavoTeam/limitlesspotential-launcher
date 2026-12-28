@@ -30,11 +30,8 @@ namespace Launcher.Packages;
 
 internal sealed class PackageStatus
 {
-	private readonly Sentences? m_Sentences;
-
-	public PackageStatus( string name, string? description, int[]? installedVersion, IEnumerable<ReleaseEntry> releases, Sentences? sentences = null )
+	public PackageStatus( string name, string? description, int[]? installedVersion, IEnumerable<ReleaseEntry> releases )
 	{
-		m_Sentences = sentences;
 		Name = name;
 		Description = description;
 		InstalledVersion = installedVersion;
@@ -68,11 +65,11 @@ internal sealed class PackageStatus
 
 	public string InstalledText => InstalledVersion is not null
 		? PackageVersion.Format( InstalledVersion )
-		: m_Sentences?.Get( "pkg.status.not_installed", "not installed" ) ?? "not installed";
+		: Sentences.Get( "pkg.status.not_installed" );
 
 	public string LatestText => LatestVersion is not null
 		? PackageVersion.Format( LatestVersion )
-		: m_Sentences?.Get( "pkg.status.unknown", "unknown" ) ?? "unknown";
+		: Sentences.Get( "pkg.status.unknown" );
 }
 
 internal static class PackageVersion

@@ -52,8 +52,7 @@ internal sealed class GitHubAuth : IDisposable
 
 	private readonly HttpClient m_Http;
 	private readonly GitHubTokenStore m_TokenStore;
-	private readonly Sentences? m_Sentences;
-	private readonly ConcurrentQueue<(string? Key, string Message, LogLevel Level, object?[]? Args)> m_Messages = new();
+	private readonly ConcurrentQueue<(string Message, LogLevel Level, object?[]? Args)> m_Messages = new();
 
 	private readonly object m_Lock = new();
 
@@ -68,10 +67,9 @@ internal sealed class GitHubAuth : IDisposable
 	private bool m_RestoreStarted;
 	private bool m_Disposed;
 
-	public GitHubAuth( GitHubTokenStore tokenStore, Sentences? sentences = null )
+	public GitHubAuth( GitHubTokenStore tokenStore )
 	{
 		m_TokenStore = tokenStore;
-		m_Sentences = sentences;
 		m_Http = new HttpClient
 		{
 			Timeout = TimeSpan.FromSeconds( 30 )
@@ -186,16 +184,9 @@ internal sealed class GitHubAuth : IDisposable
 
 	public void DrainMessages( LauncherLog log )
 	{
-		while( m_Messages.TryDequeue( out (string? Key, string Message, LogLevel Level, object?[]? Args) message ) )
+		while( m_Messages.TryDequeue( out (string Message, LogLevel Level, object?[]? Args) message ) )
 		{
-			if( message.Key is not null )
-			{
-				log.AddLocalized( message.Key, message.Message, message.Level, message.Args );
-			}
-			else
-			{
-				log.Add( message.Message, message.Level );
-			}
+			log.Add( message.Message, message.Level, message.Args );
 		}
 	}
 
@@ -230,7 +221,7 @@ internal sealed class GitHubAuth : IDisposable
 			cancellation = new CancellationTokenSource();
 			m_LoginCancellation = cancellation;
 			m_State = GitHubAuthState.WaitingForUser;
-			m_Status = T( "auth.requesting_code", "Requesting a GitHub device code..." );
+			m_Status = Sentences.Get( "auth.requesting_code" );
 			m_Error = null;
 			m_DeviceCode = null;
 			m_UserCode = null;
@@ -264,7 +255,7 @@ internal sealed class GitHubAuth : IDisposable
 
 		Api.SetToken( null );
 		cancellation?.Cancel();
-		Enqueue( "auth.signin_cancelled", "GitHub sign-in cancelled.", LogLevel.Warning );
+		Enqueue( "auth.signin_cancelled", LogLevel.Warning );
 	}
 
 	public void SignOut()
@@ -287,7 +278,7 @@ internal sealed class GitHubAuth : IDisposable
 		cancellation?.Cancel();
 		Api.SetToken( null );
 		m_TokenStore.Delete();
-		Enqueue( "auth.signed_out", "Signed out of GitHub.", LogLevel.Info );
+		Enqueue( "auth.signed_out", LogLevel.Info );
 	}
 
 	public void Dispose()
@@ -338,20 +329,20 @@ internal sealed class GitHubAuth : IDisposable
 				Api.SetToken( token );
 				m_State = GitHubAuthState.SignedIn;
 				m_User = user;
-				m_Status = T( "auth.signed_in_as", "Signed in as {0}.", user.Login );
+				m_Status = Sentences.Get( "auth.signed_in_as", user.Login );
 				m_Error = null;
 			}
 
-			Enqueue( "auth.session_restored", "GitHub session restored as {0}.", LogLevel.Success, user.Login );
+			Enqueue( "auth.session_restored", LogLevel.Success, user.Login );
 		}
 		catch( GitHubApiException error ) when( error.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden )
 		{
 			m_TokenStore.Delete();
-			Enqueue( "auth.session_expired", "The saved GitHub session expired. Log in again.", LogLevel.Warning );
+			Enqueue( "auth.session_expired", LogLevel.Warning );
 		}
 		catch( Exception error ) when( error is HttpRequestException or TaskCanceledException or JsonException or IOException )
 		{
-			Enqueue( "auth.session_verify_failed", "Could not verify the saved GitHub session. Check your connection.", LogLevel.Warning );
+			Enqueue( "auth.session_verify_failed", LogLevel.Warning );
 		}
 	}
 
@@ -370,10 +361,10 @@ internal sealed class GitHubAuth : IDisposable
 				m_DeviceCode = deviceCode.DeviceCode;
 				m_UserCode = deviceCode.UserCode;
 				m_VerificationUri = deviceCode.VerificationUri;
-				m_Status = T( "github.waiting", "Waiting for GitHub authorization..." );
+				m_Status = Sentences.Get( "github.waiting" );
 			}
 
-			Enqueue( "auth.signin_instructions", "To sign in, open {0} and enter the code {1}.", LogLevel.Info, deviceCode.VerificationUri, deviceCode.UserCode );
+			Enqueue( "auth.signin_instructions", LogLevel.Info, deviceCode.VerificationUri, deviceCode.UserCode );
 
 			while( true )
 			{
@@ -383,7 +374,7 @@ internal sealed class GitHubAuth : IDisposable
 
 				if( remaining <= TimeSpan.Zero )
 				{
-					Fail( T( "auth.code_expired", "The GitHub device code expired. Try again." ) );
+					Fail( Sentences.Get( "auth.code_expired" ) );
 					return;
 				}
 
@@ -410,19 +401,19 @@ internal sealed class GitHubAuth : IDisposable
 							continue;
 
 						case "access_denied":
-							Fail( T( "auth.denied", "GitHub sign-in was denied." ) );
+							Fail( Sentences.Get( "auth.denied" ) );
 							return;
 
 						case "expired_token":
-							Fail( T( "auth.code_expired", "The GitHub device code expired. Try again." ) );
+							Fail( Sentences.Get( "auth.code_expired" ) );
 							return;
 
 						case "device_flow_disabled":
-							Fail( T( "auth.device_flow_disabled", "Device Flow is disabled for this GitHub OAuth App." ) );
+							Fail( Sentences.Get( "auth.device_flow_disabled" ) );
 							return;
 
 						case "incorrect_client_credentials":
-							Fail( T( "auth.invalid_client_id", "The configured GitHub OAuth Client ID is invalid." ) );
+							Fail( Sentences.Get( "auth.invalid_client_id" ) );
 							return;
 
 						default:
@@ -433,14 +424,14 @@ internal sealed class GitHubAuth : IDisposable
 
 				if( string.IsNullOrWhiteSpace( token.AccessToken ) )
 				{
-					Fail( T( "auth.no_token", "GitHub did not return an access token." ) );
+					Fail( Sentences.Get( "auth.no_token" ) );
 					return;
 				}
 
 				lock( m_Lock )
 				{
 					m_State = GitHubAuthState.Completing;
-					m_Status = T( "auth.finishing", "Finishing GitHub sign-in..." );
+					m_Status = Sentences.Get( "auth.finishing" );
 				}
 
 				Api.SetToken( token.AccessToken );
@@ -453,21 +444,21 @@ internal sealed class GitHubAuth : IDisposable
 				}
 				catch( Exception error ) when( error is IOException or UnauthorizedAccessException or CryptographicException )
 				{
-					Enqueue( "auth.token_save_failed", "Signed in, but the token could not be saved: {0}", LogLevel.Warning, error.Message );
+					Enqueue( "auth.token_save_failed", LogLevel.Warning, error.Message );
 				}
 
 				lock( m_Lock )
 				{
 					m_State = GitHubAuthState.SignedIn;
 					m_User = user;
-					m_Status = T( "auth.signed_in_as", "Signed in as {0}.", user.Login );
+					m_Status = Sentences.Get( "auth.signed_in_as", user.Login );
 					m_Error = null;
 					m_DeviceCode = null;
 					m_UserCode = null;
 					m_VerificationUri = null;
 				}
 
-				Enqueue( "auth.signed_in", "Signed in to GitHub as {0}.", LogLevel.Success, user.Login );
+				Enqueue( "auth.signed_in", LogLevel.Success, user.Login );
 				return;
 			}
 		}
@@ -486,7 +477,7 @@ internal sealed class GitHubAuth : IDisposable
 		}
 		catch( OperationCanceledException )
 		{
-			Fail( T( "auth.timed_out", "GitHub sign-in timed out. Try again." ) );
+			Fail( Sentences.Get( "auth.timed_out" ) );
 		}
 		catch( Exception error ) when( error is HttpRequestException or JsonException or GitHubApiException or IOException )
 		{
@@ -521,7 +512,7 @@ internal sealed class GitHubAuth : IDisposable
 
 		if( !response.IsSuccessStatusCode )
 		{
-			throw new HttpRequestException( T( "github.device_code_request_failed", "GitHub device code request failed ({0} {1}): {2}", (int)response.StatusCode, response.ReasonPhrase, body ) );
+			throw new HttpRequestException( Sentences.Get( "github.device_code_request_failed", (int)response.StatusCode, response.ReasonPhrase, body ) );
 		}
 
 		DeviceCodeResponse? result = JsonSerializer.Deserialize<DeviceCodeResponse>( body, JsonOptions );
@@ -550,7 +541,7 @@ internal sealed class GitHubAuth : IDisposable
 
 		if( !response.IsSuccessStatusCode )
 		{
-			throw new HttpRequestException( T( "github.token_request_failed", "GitHub token request failed ({0} {1}): {2}", (int)response.StatusCode, response.ReasonPhrase, body ) );
+			throw new HttpRequestException( Sentences.Get( "github.token_request_failed", (int)response.StatusCode, response.ReasonPhrase, body ) );
 		}
 
 		TokenResponse? result = JsonSerializer.Deserialize<TokenResponse>( body, JsonOptions );
@@ -575,19 +566,9 @@ internal sealed class GitHubAuth : IDisposable
 		Enqueue( message, LogLevel.Error );
 	}
 
-	private void Enqueue( string message, LogLevel level )
+	private void Enqueue( string message, LogLevel level, params object?[]? args )
 	{
-		m_Messages.Enqueue( (null, message, level, null) );
-	}
-
-	private void Enqueue( string key, string fallback, LogLevel level, params object?[]? args )
-	{
-		m_Messages.Enqueue( (key, fallback, level, args) );
-	}
-
-	private string T( string key, string fallback, params object?[]? args )
-	{
-		return m_Sentences?.Get( key, fallback, args ) ?? Sentences.FormatFallback( fallback, args );
+		m_Messages.Enqueue( ( message, level, args) );
 	}
 
 	private sealed class DeviceCodeResponse

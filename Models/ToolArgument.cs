@@ -120,7 +120,7 @@ internal sealed class ToolArgument
 		switch( type )
 		{
 			case ToolArgumentType.Bool:
-				return value is bool b ? b : throw new ArgumentException( Sentences.FormatFallback( "Default for '{0}' must be a bool.", value ), nameof( value ) );
+				return value is bool b ? b : throw new ArgumentException( "Default for '{0}' must be a bool.", nameof( value ) );
 
 			case ToolArgumentType.Int:
 				return Convert.ToInt32( value, CultureInfo.InvariantCulture );
@@ -211,7 +211,7 @@ internal static class ToolArgumentParser
 			string raw = args[i];
 			if( !raw.StartsWith( "--", StringComparison.Ordinal ) )
 			{
-				error = Sentences.FormatFallback( "Unexpected argument: {0}", raw );
+				error = Sentences.Get( "toolarg.unexpected", raw );
 				return false;
 			}
 
@@ -242,7 +242,7 @@ internal static class ToolArgumentParser
 
 			if( definition is null )
 			{
-				error = Sentences.FormatFallback( "Unknown option: --{0}", token );
+				error = Sentences.Get( "toolarg.unknown_option", token );
 				return false;
 			}
 
@@ -262,13 +262,13 @@ internal static class ToolArgumentParser
 			}
 			else
 			{
-				error = Sentences.FormatFallback( "Missing value for --{0} ({1}).", definition.Name, definition.TypeName );
+				error = Sentences.Get( "toolarg.missing_value", definition.Name, definition.TypeName );
 				return false;
 			}
 
 			if( !definition.TryParse( text, out object parsed ) )
 			{
-				error = Sentences.FormatFallback( "Invalid value '{0}' for --{1}: expected {2}.", text, definition.Name, definition.TypeName );
+				error = Sentences.Get( "toolarg.invalid_value", text, definition.Name, definition.TypeName );
 				return false;
 			}
 
@@ -292,23 +292,24 @@ internal static class ToolArgumentParser
 		return serialized;
 	}
 
-	public static string Describe( ToolArgument definition, Sentences? sentences = null )
+	public static string Describe( ToolArgument definition )
 	{
-		string defaults = sentences?.Get( "toolarg.default", "default: {0}", definition.FormatDefault() )
-			?? Sentences.FormatFallback( "default: {0}", definition.FormatDefault() );
-		string required = definition.Type == ToolArgumentType.Path && definition.PathMustExist
-			? sentences?.Get( "toolarg.must_exist", ", must exist" ) ?? ", must exist"
-			: string.Empty;
-		string option = sentences?.Get( "toolarg.option", "--{0} <{1}> ({2}{3})", definition.Name, definition.TypeName, defaults, required )
-			?? $"--{definition.Name} <{definition.TypeName}> ({defaults}{required})";
+		string defaults = Sentences.Get( "toolarg.default",definition.FormatDefault() );
+
+		string option = Sentences.Get( "toolarg.option",
+			definition.Name,
+			definition.TypeName,
+			defaults,
+			( definition.Type == ToolArgumentType.Path && definition.PathMustExist
+				? Sentences.Get( "toolarg.must_exist" ) : string.Empty )
+		);
 
 		if( string.IsNullOrWhiteSpace( definition.Description ) )
 		{
 			return option;
 		}
 
-		string description = sentences?.Translate( definition.Description ) ?? definition.Description;
-		return sentences?.Get( "toolarg.description", "{0} - {1}", option, description )
-			?? $"{option} - {description}";
+		string description = Sentences.Get( definition.Description );
+		return Sentences.Get( "toolarg.description", option, description );
 	}
 }

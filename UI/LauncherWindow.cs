@@ -85,7 +85,7 @@ internal sealed class LauncherWindow
 		if( m_App.StatusMessage is not null )
 		{
 			string msg = m_App.StatusIsError
-				? m_App.Sentences.Get( "status.error_prefix", "Error: {0}", m_App.StatusMessage )
+				? Sentences.Get( "status.error_prefix", m_App.StatusMessage )
 				: m_App.StatusMessage;
 			ImGui.SelectableTextColored( msg, m_App.StatusIsError ? Theme.ErrorColor : Theme.SuccessColor );
 		}

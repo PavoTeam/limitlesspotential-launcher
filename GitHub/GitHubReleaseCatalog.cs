@@ -38,9 +38,8 @@ namespace Launcher.GitHub;
 internal sealed class GitHubReleaseCatalog
 {
 	private readonly GitHubAuth m_Auth;
-	private static Sentences? s_Sentences;
 	private readonly GitHubReleaseCache m_Cache = new();
-	private readonly ConcurrentQueue<(string? Key, string Message, LogLevel Level, object?[]? Args)> m_Messages = new();
+	private readonly ConcurrentQueue<(string Message, LogLevel Level, object?[]? Args)> m_Messages = new();
 	private readonly object m_Lock = new();
 
 	private readonly List<SourceState> m_States = new();
@@ -56,10 +55,9 @@ internal sealed class GitHubReleaseCatalog
 	private bool m_InternalVerified;
 	private bool m_InternalAccessDenied;
 
-	public GitHubReleaseCatalog( GitHubAuth auth, Sentences? sentences = null )
+	public GitHubReleaseCatalog( GitHubAuth auth )
 	{
 		m_Auth = auth;
-		s_Sentences = sentences;
 
 		foreach( ReleaseRepository repository in ReleaseCatalogOptions.Repositories )
 		{
@@ -316,16 +314,9 @@ internal sealed class GitHubReleaseCatalog
 
 	public void DrainMessages( LauncherLog log )
 	{
-		while( m_Messages.TryDequeue( out (string? Key, string Message, LogLevel Level, object?[]? Args) message ) )
+		while( m_Messages.TryDequeue( out (string Message, LogLevel Level, object?[]? Args) message ) )
 		{
-			if( message.Key is not null )
-			{
-				log.AddLocalized( message.Key, message.Message, message.Level, message.Args );
-			}
-			else
-			{
-				log.Add( message.Message, message.Level );
-			}
+			log.Add( message.Message, message.Level, message.Args );
 		}
 	}
 
@@ -412,8 +403,8 @@ internal sealed class GitHubReleaseCatalog
 			}
 			else
 			{
-				string mode = s_Sentences?.Get( result.FromCache ? "releases.cached_mode" : "releases.fetched_mode", result.FromCache ? "not modified; using cached" : "fetched" ) ?? ( result.FromCache ? "not modified; using cached" : "fetched" );
-				Enqueue( "releases.fetched", "{0} {1} release(s) from {2}.", LogLevel.Success, mode, result.Releases.Length, result.State.Repository.FullName );
+				string mode = Sentences.Get( result.FromCache ? "releases.cached_mode" : "releases.fetched_mode" );
+				Enqueue( "releases.fetched", LogLevel.Success, mode, result.Releases.Length, result.State.Repository.FullName );
 			}
 		}
 
@@ -459,7 +450,7 @@ internal sealed class GitHubReleaseCatalog
 			{
 				if( cached is null )
 				{
-					return SourceLoadResult.Failure( state, ( s_Sentences?.Get( "releases.no_cached_list", "{0} returned not modified but no cached release list exists.", state.Repository.FullName ) ) ?? $"{state.Repository.FullName} returned not modified but no cached release list exists.", false );
+					return SourceLoadResult.Failure( state, Sentences.Get( "releases.no_cached_list", state.Repository.FullName ), false );
 				}
 
 				return SourceLoadResult.Success(
@@ -497,7 +488,7 @@ internal sealed class GitHubReleaseCatalog
 
 			if( state.Repository.IsInternal && accessDenied )
 			{
-				return SourceLoadResult.Failure( state, ( s_Sentences?.Get( "releases.internal_no_access", "This account cannot read internal releases from {0}.", state.Repository.FullName ) ) ?? $"This account cannot read internal releases from {state.Repository.FullName}.", true );
+				return SourceLoadResult.Failure( state, Sentences.Get( "releases.internal_no_access", state.Repository.FullName ), true );
 			}
 
 			return SourceLoadResult.Failure( state, DescribeError( state.Repository, error ), accessDenied );
@@ -578,20 +569,15 @@ internal sealed class GitHubReleaseCatalog
 		return error.StatusCode switch
 		{
 			HttpStatusCode.Unauthorized => "The GitHub session expired. Log in again.",
-			HttpStatusCode.Forbidden => s_Sentences?.Get( "releases.http_forbidden", "GitHub denied access to {0}.", repository.FullName ) ?? $"GitHub denied access to {repository.FullName}.",
-			HttpStatusCode.NotFound => s_Sentences?.Get( "releases.http_not_found", "Could not access {0}. It may not exist or this account may not have read access.", repository.FullName ) ?? $"Could not access {repository.FullName}. It may not exist or this account may not have read access.",
+			HttpStatusCode.Forbidden => Sentences.Get( "releases.http_forbidden", repository.FullName ),
+			HttpStatusCode.NotFound => Sentences.Get( "releases.http_not_found", repository.FullName ),
 			_ => error.Message
 		};
 	}
 
-	private void Enqueue( string message, LogLevel level )
+	private void Enqueue( string message, LogLevel level, params object?[]? args )
 	{
-		m_Messages.Enqueue( (null, message, level, null) );
-	}
-
-	private void Enqueue( string key, string fallback, LogLevel level, params object?[]? args )
-	{
-		m_Messages.Enqueue( (key, fallback, level, args) );
+		m_Messages.Enqueue( (message, level, args) );
 	}
 
 	private sealed class SourceState

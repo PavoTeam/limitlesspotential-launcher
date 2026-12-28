@@ -76,7 +76,7 @@ internal sealed class HelloWorldTool : ITool
 
 	public string GetName() => "Hello World";
 
-	public string GetDescription() => "Test tool with typed options and path pickers."; // localized via Sentences.Translate in CLI/UI
+	public string GetDescription() => "Test tool with typed options and path pickers."; // localized via Sentences.Get in CLI/UI
 
 	public string[]? GetLabel() => null;
 
@@ -86,7 +86,7 @@ internal sealed class HelloWorldTool : ITool
 	{
 		if( !ToolArgumentParser.TryParse( s_Arguments, args, out Dictionary<string, object> values, out string? error ) )
 		{
-			app.Log.Error( "hello.error", "[helloworld] {0}", error );
+			app.Log.Error( "hello.error", error );
 			return 2;
 		}
 
@@ -100,13 +100,13 @@ internal sealed class HelloWorldTool : ITool
 
 		if( repeat < 0 )
 		{
-			app.Log.Error( "hello.repeat_invalid", "[helloworld] --repeat must be >= 0." );
+			app.Log.Error( "hello.repeat_invalid" );
 			return 2;
 		}
 
 		if( delay < 0 )
 		{
-			app.Log.Error( "hello.delay_invalid", "[helloworld] --delay must be >= 0." );
+			app.Log.Error( "hello.delay_invalid" );
 			return 2;
 		}
 
@@ -121,7 +121,7 @@ internal sealed class HelloWorldTool : ITool
 		}
 
 		string suffix = exclaim ? "!" : string.Empty;
-		string greeting = app.Sentences.Get( "hello.greeting", "Hello, {0}{1}", name, suffix );
+		string greeting = Sentences.Get( "hello.greeting", name, suffix );
 
 		if( upper )
 		{
@@ -148,11 +148,11 @@ internal sealed class HelloWorldTool : ITool
 		try
 		{
 			await File.WriteAllLinesAsync( outputFile, lines, new UTF8Encoding( false ), cancellationToken ).ConfigureAwait( false );
-			app.Log.Info( "hello.wrote", "[helloworld] Wrote {0} line(s) to {1}", lines.Count, outputFile );
+			app.Log.Info( "hello.wrote", lines.Count, outputFile );
 		}
 		catch( Exception writeError ) when( writeError is IOException or UnauthorizedAccessException )
 		{
-			app.Log.Error( "hello.write_failed", "[helloworld] Could not write '{0}': {1}", outputFile, writeError.Message );
+			app.Log.Error( "hello.write_failed", outputFile, writeError.Message );
 			return 1;
 		}
 
@@ -163,7 +163,7 @@ internal sealed class HelloWorldTool : ITool
 		config.Exclaim = exclaim;
 		app.Cache.SetObject( "helloworld", config );
 
-		app.Log.Success( "hello.done", "[helloworld] Done ({0} greeting(s), delay={1}s, upper={2}, exclaim={3}).", repeat, delay.ToString( "R", System.Globalization.CultureInfo.InvariantCulture ), upper, exclaim );
+		app.Log.Success( "hello.done", repeat, delay.ToString( "R", System.Globalization.CultureInfo.InvariantCulture ), upper, exclaim );
 		return 0;
 	}
 

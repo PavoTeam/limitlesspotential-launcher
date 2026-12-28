@@ -76,7 +76,7 @@ public sealed class Cache
 
 		if( !string.IsNullOrWhiteSpace( storedPath ) && !IsValidInstallationPath( storedPath ) )
 		{
-			m_Log?.Warning( "log.cached_dir_invalid", "Cached game directory is no longer valid: {0}", storedPath );
+			m_Log?.Warning( "log.cached_dir_invalid", storedPath );
 			m_Root.Remove( InstallationPathKey );
 		}
 
@@ -232,7 +232,7 @@ public sealed class Cache
 			}
 			catch( Exception error ) when( error is JsonException or InvalidCastException or FormatException )
 			{
-				m_Log?.Warning( "log.invalid_cached_value", "Invalid cached value for '{0}': {1}", key, error.Message );
+				m_Log?.Warning( "log.invalid_cached_value", key, error.Message );
 				return defaultValue;
 			}
 		}
@@ -325,7 +325,7 @@ public sealed class Cache
 			}
 			catch( Exception error ) when( error is IOException or UnauthorizedAccessException )
 			{
-				m_Log?.Warning( "log.cache_save_failed", "Could not save {0}: {1}", SettingsFileName, error.Message );
+				m_Log?.Warning( "log.cache_save_failed", SettingsFileName, error.Message );
 			}
 		}
 	}
@@ -438,11 +438,11 @@ public sealed class Cache
 				return root;
 			}
 
-			throw new JsonReaderException( Sentences.FormatFallback( "{0} must contain a JSON object.", SettingsFileName ) );
+			throw new JsonReaderException( Sentences.Get( "cache.must_be_object", SettingsFileName ) );
 		}
 		catch( Exception error ) when( error is IOException or UnauthorizedAccessException or JsonException )
 		{
-			log?.Warning( "log.cache_read_failed", "Could not read {0} ({1}). Starting with a fresh cache.", SettingsFileName, error.Message );
+			log?.Warning( "log.cache_read_failed", SettingsFileName, error.Message );
 			BackupCorruptFile( filePath );
 			JObject fresh = new JObject();
 
@@ -452,7 +452,7 @@ public sealed class Cache
 			}
 			catch( Exception writeError ) when( writeError is IOException or UnauthorizedAccessException )
 			{
-				log?.Warning( "log.cache_create_failed", "Could not create {0}: {1}", SettingsFileName, writeError.Message );
+				log?.Warning( "log.cache_create_failed", SettingsFileName, writeError.Message );
 			}
 
 			return fresh;

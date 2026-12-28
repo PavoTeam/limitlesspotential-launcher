@@ -71,8 +71,6 @@ internal sealed class PathBrowser
 
 	public void Draw()
 	{
-		Sentences t = m_App.Sentences;
-
 		if( m_Requested )
 		{
 			m_Requested = false;
@@ -94,7 +92,7 @@ internal sealed class PathBrowser
 			}
 
 			SetBrowserDirectory( startDirectory );
-			ImGui.OpenPopup( Title( t ) + m_PopupId );
+			ImGui.OpenPopup( Title() + m_PopupId );
 		}
 
 		if( !m_Visible )
@@ -104,12 +102,12 @@ internal sealed class PathBrowser
 
 		ImGui.SetNextWindowSize( new Vector2( 640, 480 ), ImGuiCond.Appearing );
 
-		if( !ImGui.BeginPopupModal( Title( t ) + m_PopupId, ref m_Visible, ImGuiWindowFlags.NoSavedSettings ) )
+		if( !ImGui.BeginPopupModal( Title() + m_PopupId, ref m_Visible, ImGuiWindowFlags.NoSavedSettings ) )
 		{
 			return;
 		}
 
-		ImGui.SelectableText( t.Get( "path.current", "Current path (type a path and press Enter):" ) );
+		ImGui.SelectableText( Sentences.Get( "path.current" ) );
 		ImGui.SetNextItemWidth( -1 );
 
 		string browserPath = m_Path;
@@ -167,7 +165,7 @@ internal sealed class PathBrowser
 			ImGui.SelectableTextColored( m_Error, Theme.ErrorColor );
 		}
 
-		if( ImGui.Button( t.Get( "path.up", "Up" ) ) )
+		if( ImGui.Button( Sentences.Get( "path.up" ) ) )
 		{
 			DirectoryInfo? parentDirectory = Directory.GetParent( m_Path );
 
@@ -179,7 +177,7 @@ internal sealed class PathBrowser
 
 		ImGui.SameLine();
 
-		string selectLabel = m_Mode == Mode.File ? t.Get( "path.select_file", "Select this file" ) : t.Get( "path.select_folder", "Select this folder" );
+		string selectLabel = Sentences.Get( m_Mode == Mode.File ? "path.select_file" : "path.select_folder" );
 
 		if( ImGui.Button( selectLabel ) )
 		{
@@ -187,9 +185,7 @@ internal sealed class PathBrowser
 
 			if( !valid )
 			{
-				m_Error = m_Mode == Mode.File
-					? t.Get( "path.error.not_found_file", "File not found: {0}", m_Path )
-					: t.Get( "path.error.not_found_dir", "Directory not found: {0}", m_Path );
+				m_Error = Sentences.Get( m_Mode == Mode.File ? "path.error.not_found_file" : "Directory not found: {0}", m_Path );
 				m_App.Log.Warning( m_Error );
 			}
 			else
@@ -202,9 +198,9 @@ internal sealed class PathBrowser
 
 		ImGui.SameLine();
 
-		if( ImGui.Button( t.Get( "path.cancel", "Cancel" ) ) )
+		if( ImGui.Button( Sentences.Get( "path.cancel" ) ) )
 		{
-			m_App.Log.Print( "path.cancelled", "Path selection cancelled." );
+			m_App.Log.Print( "path.cancelled" );
 			m_Visible = false;
 			ImGui.CloseCurrentPopup();
 		}
@@ -212,7 +208,7 @@ internal sealed class PathBrowser
 		ImGui.EndPopup();
 	}
 
-	private string Title( Sentences t ) => m_Mode == Mode.File ? t.Get( "path.title_file", "Select a file" ) : t.Get( "path.title_folder", "Select a folder" );
+	private string Title() => Sentences.Get( m_Mode == Mode.File ? "path.title_file" : "path.title_folder" );
 
 	private static string FindExistingDirectory( string path )
 	{
@@ -247,11 +243,9 @@ internal sealed class PathBrowser
 
 	private void SetBrowserDirectory( string path )
 	{
-		Sentences t = m_App.Sentences;
-
 		if( string.IsNullOrWhiteSpace( path ) )
 		{
-			m_Error = t.Get( "path.error.enter", "Enter a path." );
+			m_Error = Sentences.Get( "path.error.enter" );
 			m_App.Log.Warning( m_Error );
 			return;
 		}
@@ -264,7 +258,7 @@ internal sealed class PathBrowser
 		}
 		catch( Exception error ) when( error is ArgumentException or NotSupportedException or PathTooLongException )
 		{
-			m_Error = t.Get( "path.invalid", "Invalid path: {0}", error.Message );
+			m_Error = Sentences.Get( "path.invalid", error.Message );
 			m_App.Log.Warning( m_Error );
 			return;
 		}
@@ -279,7 +273,7 @@ internal sealed class PathBrowser
 
 		if( !Directory.Exists( fullPath ) )
 		{
-			m_Error = t.Get( "path.error.not_found_dir", "Directory not found: {0}", fullPath );
+			m_Error = Sentences.Get( "path.error.not_found_dir", fullPath );
 			m_App.Log.Warning( m_Error );
 			return;
 		}
@@ -290,7 +284,6 @@ internal sealed class PathBrowser
 
 	private void RefreshEntries()
 	{
-		Sentences t = m_App.Sentences;
 		m_Entries.Clear();
 		m_Error = null;
 
@@ -316,7 +309,7 @@ internal sealed class PathBrowser
 		}
 		catch( Exception error ) when( error is IOException or UnauthorizedAccessException or ArgumentException )
 		{
-			m_Error = t.Get( "path.read_error", "Could not read {0}: {1}", m_Path, error.Message );
+			m_Error = Sentences.Get( "path.read_error", m_Path, error.Message );
 			m_App.Log.Warning( m_Error );
 		}
 	}

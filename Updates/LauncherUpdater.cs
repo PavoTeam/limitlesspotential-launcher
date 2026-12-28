@@ -37,17 +37,6 @@ internal static class LauncherUpdater
 	private const string HelperDirectoryPrefix = ".LPLauncher-update-";
 	private const string LogFileName = "update.log";
 
-	private static readonly Sentences s_Sentences = CreateSentences();
-
-	private static Sentences CreateSentences()
-	{
-		Sentences sentences = new();
-		sentences.SetLanguage( new Cache().Language );
-		return sentences;
-	}
-
-	private static string T( string key, string fallback, params object?[]? args )
-		=> s_Sentences.Get( key, fallback, args );
 	private const int ParentExitTimeout = 120000;
 
 	private static readonly string[] LauncherExecutables =
@@ -119,14 +108,14 @@ internal static class LauncherUpdater
 
 		if( !Directory.Exists( sourceDirectory ) )
 		{
-			throw new InvalidOperationException( T( "updater.no_source_dir", "The downloaded launcher folder does not exist." ) );
+			throw new InvalidOperationException( Sentences.Get( "updater.no_source_dir" ) );
 		}
 
 		string? processPath = Environment.ProcessPath;
 
 		if( string.IsNullOrWhiteSpace( processPath ) || !File.Exists( processPath ) )
 		{
-			throw new InvalidOperationException( T( "updater.no_exe", "The launcher cannot locate its own executable." ) );
+			throw new InvalidOperationException( Sentences.Get( "updater.no_exe" ) );
 		}
 
 		string executableName = Path.GetFileName( processPath );
@@ -134,7 +123,7 @@ internal static class LauncherUpdater
 
 		if( !File.Exists( currentExecutable ) )
 		{
-			throw new InvalidOperationException( T( "updater.not_published", "The launcher is not running from a published build, so it cannot update itself." ) );
+			throw new InvalidOperationException( Sentences.Get( "updater.not_published" ) );
 		}
 
 		EnsureDirectoryWritable( targetDirectory );
@@ -149,7 +138,7 @@ internal static class LauncherUpdater
 
 			if( !File.Exists( helperExecutable ) )
 			{
-				throw new InvalidOperationException( T( "updater.prepare_failed", "Could not prepare the launcher update helper." ) );
+				throw new InvalidOperationException( Sentences.Get( "updater.prepare_failed" ) );
 			}
 
 			MakeExecutable( helperExecutable );
@@ -173,7 +162,7 @@ internal static class LauncherUpdater
 
 			if( helper is null )
 			{
-				throw new InvalidOperationException( T( "updater.start_helper_failed", "Could not start the launcher update helper." ) );
+				throw new InvalidOperationException( Sentences.Get( "updater.start_helper_failed" ) );
 			}
 
 			helper.Dispose();
@@ -220,13 +209,13 @@ internal static class LauncherUpdater
 				}
 				catch( Exception error ) when( error is IOException or UnauthorizedAccessException )
 				{
-					Log( "updater.inspect_failed", "Could not inspect {0}: {1}", directory, error.Message );
+					Log( Sentences.Get( "updater.inspect_failed", directory, error.Message ) );
 				}
 			}
 		}
 		catch( Exception error ) when( error is IOException or UnauthorizedAccessException )
 		{
-			Log( "updater.inspect_failed", "Could not inspect {0}: {1}", root, error.Message );
+			Log( Sentences.Get( "updater.inspect_failed", root, error.Message ) );
 		}
 	}
 
@@ -234,7 +223,7 @@ internal static class LauncherUpdater
 	{
 		if( args.Length < 6 || !int.TryParse( args[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int parentProcessId ) )
 		{
-			Log( "updater.invalid_args", "The update helper received invalid arguments." );
+			Log( Sentences.Get( "updater.invalid_args" ) );
 			return 2;
 		}
 
@@ -243,11 +232,11 @@ internal static class LauncherUpdater
 		string cleanupDirectory = Path.GetFullPath( args[4] );
 		string helperDirectory = Path.GetFullPath( args[5] );
 
-		Log( "updater.waiting_exit", "Waiting for launcher process {0} to exit.", parentProcessId );
+		Log( Sentences.Get( "updater.waiting_exit", parentProcessId ) );
 
 		if( !WaitForProcessExit( parentProcessId ) )
 		{
-			Log( "updater.did_not_exit", "Launcher process {0} did not exit in time.", parentProcessId );
+			Log( Sentences.Get( "updater.did_not_exit", parentProcessId ) );
 			return 3;
 		}
 
@@ -255,34 +244,34 @@ internal static class LauncherUpdater
 
 		try
 		{
-			Log( "updater.copying", "Copying {0} to {1}.", sourceDirectory, targetDirectory );
+			Log( Sentences.Get( "updater.copying", sourceDirectory, targetDirectory ) );
 			CopyDirectory( sourceDirectory, targetDirectory );
 
 			string? executable = FindLauncherExecutable( targetDirectory );
 
 			if( executable is null )
 			{
-				throw new InvalidOperationException( T( "updater.no_updated_exe", "The updated launcher does not contain an executable." ) );
+				throw new InvalidOperationException( Sentences.Get( "updater.no_updated_exe" ) );
 			}
 
 			MakeExecutable( executable );
 			StartLauncher( executable, targetDirectory, helperDirectory );
 
-			Log( "updater.updated", "The launcher was updated and restarted." );
+			Log( Sentences.Get( "updater.updated" ) );
 			return 0;
 		}
 		catch( Exception error )
 		{
-			Log( "updater.apply_failed", "Could not apply the launcher update: {0}", error );
+			Log( Sentences.Get( "updater.apply_failed", error ) );
 
 			try
 			{
-				Log( "updater.restoring", "Restoring the previous launcher from {0}.", helperDirectory );
+				Log( Sentences.Get( "updater.restoring", helperDirectory ) );
 				CopyDirectory( helperDirectory, targetDirectory );
 			}
 			catch( Exception rollbackError )
 			{
-				Log( "updater.restore_failed", "Could not restore the previous launcher: {0}", rollbackError );
+				Log( Sentences.Get( "updater.restore_failed", rollbackError ) );
 			}
 
 			try
@@ -296,7 +285,7 @@ internal static class LauncherUpdater
 			}
 			catch( Exception restartError )
 			{
-				Log( "updater.restart_failed", "Could not restart the previous launcher: {0}", restartError );
+				Log( Sentences.Get( "updater.restart_failed", restartError ) );
 			}
 
 			return 1;
@@ -342,7 +331,7 @@ internal static class LauncherUpdater
 
 		if( launcher is null )
 		{
-			throw new InvalidOperationException( T( "updater.start_updated_failed", "Could not start the updated launcher." ) );
+			throw new InvalidOperationException( Sentences.Get( "updater.start_updated_failed" ) );
 		}
 
 		launcher.Dispose();
@@ -390,7 +379,7 @@ internal static class LauncherUpdater
 		}
 		catch( Exception error ) when( error is IOException or UnauthorizedAccessException or NotSupportedException )
 		{
-			throw new InvalidOperationException( T( "updater.not_writable", "The launcher folder {0} is not writable. Move the launcher to a folder you can modify and try again.", directory ), error );
+			throw new InvalidOperationException( Sentences.Get( "updater.not_writable", directory ), error );
 		}
 		finally
 		{
@@ -400,7 +389,7 @@ internal static class LauncherUpdater
 			}
 			catch( Exception error ) when( error is IOException or UnauthorizedAccessException or NotSupportedException )
 			{
-				Log( "updater.probe_remove_failed", "Could not remove the update probe {0}: {1}", probe, error.Message );
+				Log( Sentences.Get( "updater.probe_remove_failed", probe, error.Message ) );
 			}
 		}
 	}
@@ -424,7 +413,7 @@ internal static class LauncherUpdater
 			}
 			catch( Exception error ) when( error is IOException or UnauthorizedAccessException or NotSupportedException )
 			{
-				Log( "updater.helper_dir_failed", "Could not create the helper folder {0}: {1}", sibling, error.Message );
+				Log( Sentences.Get( "updater.helper_dir_failed", sibling, error.Message ) );
 			}
 		}
 
@@ -453,7 +442,7 @@ internal static class LauncherUpdater
 		}
 		catch( Exception error ) when( error is IOException or UnauthorizedAccessException or PlatformNotSupportedException )
 		{
-			Log( "updater.mark_exec_failed", "Could not mark {0} as executable: {1}", path, error.Message );
+			Log( Sentences.Get( "updater.mark_exec_failed", path, error.Message ) );
 		}
 	}
 
@@ -490,7 +479,7 @@ internal static class LauncherUpdater
 		}
 		catch( Exception error ) when( error is IOException or UnauthorizedAccessException or PlatformNotSupportedException )
 		{
-			Log( "updater.copy_perms_failed", "Could not copy permissions from {0} to {1}: {2}", source, destination, error.Message );
+			Log( Sentences.Get( "updater.copy_perms_failed", source, destination, error.Message ) );
 		}
 	}
 
@@ -505,13 +494,8 @@ internal static class LauncherUpdater
 		}
 		catch( Exception error ) when( error is IOException or UnauthorizedAccessException or NotSupportedException )
 		{
-			Log( "updater.remove_dir_failed", "Could not remove {0}: {1}", directory, error.Message );
+			Log( Sentences.Get( "updater.remove_dir_failed", directory, error.Message ) );
 		}
-	}
-
-	private static void Log( string key, string fallback, params object?[]? args )
-	{
-		Log( T( key, fallback, args ) );
 	}
 
 	private static void Log( string message )

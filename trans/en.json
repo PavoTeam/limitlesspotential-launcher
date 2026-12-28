@@ -211,6 +211,7 @@
   "log.cache_read_failed": "Could not read {0} ({1}). Starting with a fresh cache.",
   "log.cache_create_failed": "Could not create {0}: {1}",
   "log.lang_file_not_found": "Language file not found: {0}",
+  "log.lang_key_not_string": "Language key name {0} is empty or not a string.",
   "log.rpc_connected_short": "Connected to Discord RPC.",
   "log.rpc_disconnected_short": "Disconnected from Discord RPC.",
   "log.opening_dir_browser": "Opening the directory browser.",

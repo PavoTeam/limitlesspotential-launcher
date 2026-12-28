@@ -56,12 +56,12 @@ internal sealed class DiscordRPC : IDisposable
 		m_App = app;
 		m_DownloadButton = new Rpc.Button
 		{
-			Label = m_App.Sentences.Get( "rpc.button.download", "Download" ),
+			Label = Sentences.Get( "rpc.button.download", "Download" ),
 			Url = "https://github.com/PavoTeam/limitlesspotential-launcher/releases"
 		};
 		m_DiscordButton = new Rpc.Button
 		{
-			Label = m_App.Sentences.Get( "rpc.button.discord", "Discord" ),
+			Label = Sentences.Get( "rpc.button.discord", "Discord" ),
 			Url = "https://discord.gg/2ErNUQh6fE"
 		};
 		m_Enabled = m_App.Cache.Get( EnabledCacheKey, true );
@@ -111,7 +111,7 @@ internal sealed class DiscordRPC : IDisposable
 			PushPresenceLocked();
 		}
 
-		m_App.Log.Info( "log.rpc_connected_short", "Connected to Discord RPC." );
+		m_App.Log.Info( "log.rpc_connected_short" );
 	}
 
 	public void Disable()
@@ -139,7 +139,7 @@ internal sealed class DiscordRPC : IDisposable
 			}
 		}
 
-		m_App.Log.Info( "log.rpc_disconnected_short", "Disconnected from Discord RPC." );
+		m_App.Log.Info( "log.rpc_disconnected_short" );
 	}
 
 	public void Toggle()

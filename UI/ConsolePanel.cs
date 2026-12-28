@@ -43,26 +43,25 @@ internal sealed class ConsolePanel
 
 	public void Draw( float height )
 	{
-		Sentences t = m_App.Sentences;
 		ImGui.Separator();
 
 		ImGui.BeginChild( "##consolePanel", new Vector2( 0, height ), true );
 
-		ImGui.SelectableText( t.Get( "console.title", "Console" ) );
+		ImGui.SelectableText( Sentences.Get( "console.title" ) );
 		ImGui.SameLine();
-		if( ImGui.Button( t.Get( "console.clear", "Clear" ) ) )
+		if( ImGui.Button( Sentences.Get( "console.clear" ) ) )
 		{
 			m_App.Log.Clear();
 		}
 
 		ImGui.SameLine();
-		if( ImGui.Button( t.Get( "console.copy_all", "Copy all" ) ) )
+		if( ImGui.Button( Sentences.Get( "console.copy_all" ) ) )
 		{
 			ImGui.SetClipboardText( BuildConsoleText() );
 		}
 
 		ImGui.SameLine();
-		ImGui.Checkbox( t.Get( "console.auto_scroll", "Auto-scroll" ), ref m_AutoScroll );
+		ImGui.Checkbox( Sentences.Get( "console.auto_scroll" ), ref m_AutoScroll );
 
 		ImGui.Separator();
 

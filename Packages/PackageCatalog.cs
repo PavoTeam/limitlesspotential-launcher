@@ -42,9 +42,8 @@ internal sealed class PackageCatalog : ISuspensible
 	private const string LauncherPackageName = "launcher";
 
 	private readonly GitHubAuth m_Auth;
-	private static Sentences? s_Sentences;
 	private readonly GitHubReleaseCatalog m_Releases;
-	private readonly ConcurrentQueue<(string? Key, string Message, LogLevel Level, object?[]? Args)> m_Messages = new();
+	private readonly ConcurrentQueue<(string Message, LogLevel Level, object?[]? Args)> m_Messages = new();
 	private readonly object m_Lock = new();
 
 	private CancellationTokenSource? m_Cancellation;
@@ -63,11 +62,10 @@ internal sealed class PackageCatalog : ISuspensible
 	private bool m_InstallFailed;
 	private string? m_Error;
 
-	public PackageCatalog( GitHubAuth auth, GitHubReleaseCatalog releases, Sentences? sentences = null )
+	public PackageCatalog( GitHubAuth auth, GitHubReleaseCatalog releases )
 	{
 		m_Auth = auth;
 		m_Releases = releases;
-		s_Sentences = sentences;
 	}
 
 	public bool IsLoading
@@ -171,16 +169,9 @@ internal sealed class PackageCatalog : ISuspensible
 
 	public void DrainMessages( LauncherLog log )
 	{
-		while( m_Messages.TryDequeue( out (string? Key, string Message, LogLevel Level, object?[]? Args) message ) )
+		while( m_Messages.TryDequeue( out (string Message, LogLevel Level, object?[]? Args) message ) )
 		{
-			if( message.Key is not null )
-			{
-				log.AddLocalized( message.Key, message.Message, message.Level, message.Args );
-			}
-			else
-			{
-				log.Add( message.Message, message.Level );
-			}
+			log.Add( message.Message, message.Level, message.Args );
 		}
 	}
 
@@ -317,13 +308,7 @@ internal sealed class PackageCatalog : ISuspensible
 
 			IReadOnlyList<ReleaseEntry> releases = m_Releases.GetReleases( definition.Name );
 
-			statuses.Add( new PackageStatus(
-				definition.Name,
-				definition.Description,
-				installedVersion,
-				releases,
-				s_Sentences )
-			);
+			statuses.Add( new PackageStatus( definition.Name, definition.Description, installedVersion, releases ) );
 		}
 
 		return statuses;
@@ -353,7 +338,7 @@ internal sealed class PackageCatalog : ISuspensible
 
 			if( string.IsNullOrWhiteSpace( m_GameDirectory ) && !isLauncher )
 			{
-				m_InstallMessage = T( "pkg.select_game_dir", "Select the Half-Life folder before installing a package." );
+				m_InstallMessage = Sentences.Get( "pkg.select_game_dir" );
 				m_InstallFailed = true;
 				return;
 			}
@@ -413,7 +398,7 @@ internal sealed class PackageCatalog : ISuspensible
 					continue;
 
 				if( property.Value is not JObject package )
-					throw new JsonException( T( "pkg.json_invalid_object", "{0}: \"{1}\" must be a JSON object.", sourceName, property.Name ) );
+					throw new JsonException( Sentences.Get( "pkg.json_invalid_object", sourceName, property.Name ) );
 
 				int[] version = ReadVersion( property.Name, package, sourceName );
 
@@ -425,7 +410,7 @@ internal sealed class PackageCatalog : ISuspensible
 
 			if( definitions.Count == 0 )
 			{
-				throw new JsonException( T( "pkg.no_objects", "{0} does not define any package objects.", sourceName ) );
+				throw new JsonException( Sentences.Get( "pkg.no_objects", sourceName ) );
 			}
 
 			bool manifestChanged = false;
@@ -479,15 +464,15 @@ internal sealed class PackageCatalog : ISuspensible
 				try
 				{
 					WriteInstalledManifest( gameDirectory, manifestRoot, definitions, installed );
-					Enqueue( "pkg.manifest_updated", "Updated {0} with the installed package versions.", LogLevel.Success, InstalledManifestPath );
+					Enqueue( "pkg.manifest_updated", LogLevel.Success, InstalledManifestPath );
 				}
 				catch( Exception error ) when( error is IOException or UnauthorizedAccessException or NotSupportedException or JsonException )
 				{
-					Enqueue( "pkg.manifest_update_failed", "Could not update {0}: {1}", LogLevel.Warning, InstalledManifestPath, error.Message );
+					Enqueue( "pkg.manifest_update_failed", LogLevel.Warning, InstalledManifestPath, error.Message );
 				}
 			}
 
-			Enqueue( "pkg.definitions_loaded", "Loaded {0} package definition(s) from {1}.", LogLevel.Success, definitions.Count, sourceName );
+			Enqueue( "pkg.definitions_loaded", LogLevel.Success, definitions.Count, sourceName );
 		}
 		catch( OperationCanceledException ) when( cancellation.IsCancellationRequested )
 		{
@@ -501,7 +486,7 @@ internal sealed class PackageCatalog : ISuspensible
 		}
 		catch( OperationCanceledException )
 		{
-			SetError( cancellation, T( "pkg.list_timeout", "The package list request timed out. Try again." ) );
+			SetError( cancellation, Sentences.Get( "pkg.list_timeout" ) );
 		}
 		catch( GitHubApiException error )
 		{
@@ -560,11 +545,11 @@ internal sealed class PackageCatalog : ISuspensible
 			}
 			catch( Exception error ) when( error is GitHubApiException or HttpRequestException or JsonException or IOException )
 			{
-				Enqueue( "pkg.manifest_read_failed", "Could not read {0} from {1}; using the built-in package list. {2}", LogLevel.Warning, PackageManifestPath, GitHubRepositoryOptions.FullName, error.Message );
+				Enqueue( "pkg.manifest_read_failed", LogLevel.Warning, PackageManifestPath, GitHubRepositoryOptions.FullName, error.Message );
 			}
 		}
 
-		return (CreateDefaultManifest(), T( "pkg.builtin_catalog", "the built-in release catalog" ));
+		return (CreateDefaultManifest(), Sentences.Get( "pkg.builtin_catalog" ));
 	}
 
 	private static JObject CreateDefaultManifest()
@@ -575,7 +560,7 @@ internal sealed class PackageCatalog : ISuspensible
 		{
 			root[packageName] = new JObject
 			{
-				["description"] = ReleaseCatalogOptions.Description( packageName, s_Sentences ),
+				["description"] = ReleaseCatalogOptions.Description( packageName ),
 				["version"] = new JArray( 0, 0, 0 )
 			};
 		}
@@ -605,7 +590,7 @@ internal sealed class PackageCatalog : ISuspensible
 		catch( Exception error ) when(
 			error is IOException or UnauthorizedAccessException or JsonException or NotSupportedException )
 		{
-			Enqueue( "pkg.read_failed", "Could not read {0}: {1}", LogLevel.Warning, path, error.Message );
+			Enqueue( "pkg.read_failed", LogLevel.Warning, path, error.Message );
 			return null;
 		}
 	}
@@ -618,7 +603,7 @@ internal sealed class PackageCatalog : ISuspensible
 		}
 		catch( JsonReaderException error )
 		{
-			throw new JsonException( T( "pkg.invalid_json", "{0} is not valid JSON: {1}", source, error.Message ), error );
+			throw new JsonException( Sentences.Get( "pkg.invalid_json", source, error.Message ), error );
 		}
 	}
 
@@ -626,7 +611,7 @@ internal sealed class PackageCatalog : ISuspensible
 	{
 		if( package["version"] is not JArray parts || parts.Count != 3 )
 		{
-			throw new JsonException( T( "pkg.invalid_version_array", "{0}: {1}.version must be a [major, minor, patch] array.", source, packageName ) );
+			throw new JsonException( Sentences.Get( "pkg.invalid_version_array", source, packageName ) );
 		}
 
 		int[] version = new int[parts.Count];
@@ -637,14 +622,14 @@ internal sealed class PackageCatalog : ISuspensible
 
 			if( part.Type != JTokenType.Integer )
 			{
-				throw new JsonException( T( "pkg.invalid_version_numbers", "{0}: {1}.version must contain only numbers.", source, packageName ) );
+				throw new JsonException( Sentences.Get( "pkg.invalid_version_numbers", source, packageName ) );
 			}
 
 			int value = part.Value<int>();
 
 			if( value < 0 )
 			{
-				throw new JsonException( T( "pkg.invalid_version_negative", "{0}: {1}.version must not contain negative numbers.", source, packageName ) );
+				throw new JsonException( Sentences.Get( "pkg.invalid_version_negative", source, packageName ) );
 			}
 
 			version[index] = value;
@@ -667,8 +652,7 @@ internal sealed class PackageCatalog : ISuspensible
 
 			if( asset?.Url is null )
 			{
-				throw new InvalidOperationException(
-					T( "pkg.no_installer", "Release {0} has no installer for this platform.", release.TagName ?? release.Name ) );
+				throw new InvalidOperationException( Sentences.Get( "pkg.no_installer", release.TagName ?? release.Name ) );
 			}
 
 			tempDirectory = Path.Join(
@@ -686,8 +670,7 @@ internal sealed class PackageCatalog : ISuspensible
 
 			if( !isZip && !isTarGz )
 			{
-				throw new InvalidOperationException(
-					T( "pkg.unsupported_archive", "The release asset {0} is not a supported archive.", archiveName ) );
+				throw new InvalidOperationException( Sentences.Get( "pkg.unsupported_archive", archiveName ) );
 			}
 
 			string archivePath = Path.Join( tempDirectory, isZip ? "package.zip" : "package.tar.gz" );
@@ -721,7 +704,7 @@ internal sealed class PackageCatalog : ISuspensible
 
 				if( launcherSource is null )
 				{
-					throw new InvalidOperationException( T( "pkg.no_launcher_exe", "The release asset does not contain a launcher executable." ) );
+					throw new InvalidOperationException( Sentences.Get( "pkg.no_launcher_exe" ) );
 				}
 
 				LauncherUpdater.StartSelfUpdate( launcherSource, tempDirectory );
@@ -732,7 +715,7 @@ internal sealed class PackageCatalog : ISuspensible
 					m_RestartRequested = true;
 				}
 
-				SetInstallResult( true, T( "pkg.launcher_downloaded", "Downloaded launcher {0}. Restarting to apply the update.", PackageVersion.Format( version ) ) );
+				SetInstallResult( true, Sentences.Get( "pkg.launcher_downloaded", PackageVersion.Format( version ) ) );
 				return;
 			}
 
@@ -765,30 +748,30 @@ internal sealed class PackageCatalog : ISuspensible
 							await m_Auth.Api.DownloadAsync(assetsDownloadUrl, assetsDest, entry.IsInternal, cancellation.Token);
 						}
 						ZipFile.ExtractToDirectory(assetsPath, modDestination, true);
-						Enqueue( "pkg.assets_installed", "Installed assets.zip alongside game binaries (includes base assets like liblist.gam).", LogLevel.Success );
+						Enqueue( "pkg.assets_installed", LogLevel.Success );
 					}
 					catch (Exception assetsError) when (assetsError is not OperationCanceledException)
 					{
-						Enqueue( "pkg.assets_install_failed", "Could not install assets.zip: {0}", LogLevel.Warning, assetsError.Message );
+						Enqueue( "pkg.assets_install_failed", LogLevel.Warning, assetsError.Message );
 					}
 				}
 				else
 				{
-					Enqueue( "pkg.assets_missing", "No assets.zip found in this release; skipping assets install.", LogLevel.Warning );
+					Enqueue( "pkg.assets_missing", LogLevel.Warning );
 				}
 			}
 
 			RecordInstallation( packageName, version, description );
 
-			SetInstallResult( true, T( "pkg.installed", "Installed {0} {1} in {2}.", packageName, PackageVersion.Format( version ), modDestination ) );
+			SetInstallResult( true, Sentences.Get( "pkg.installed", packageName, PackageVersion.Format( version ), modDestination ) );
 		}
 		catch( OperationCanceledException ) when( cancellation.IsCancellationRequested )
 		{
-			SetInstallResult( false, T( "pkg.install_cancelled", "Package installation was cancelled." ) );
+			SetInstallResult( false, Sentences.Get( "pkg.install_cancelled" ) );
 		}
 		catch( Exception error ) when( error is not OperationCanceledException )
 		{
-			SetInstallResult( false, T( "pkg.install_failed", "Could not install {0}: {1}", entry.PackageName, error.Message ) );
+			SetInstallResult( false, Sentences.Get( "pkg.install_failed", entry.PackageName, error.Message ) );
 		}
 		finally
 		{
@@ -803,7 +786,7 @@ internal sealed class PackageCatalog : ISuspensible
 				}
 				catch( Exception error ) when( error is IOException or UnauthorizedAccessException )
 				{
-					Enqueue( "pkg.temp_remove_failed", "Could not remove the temporary folder {0}: {1}", LogLevel.Warning, tempDirectory, error.Message );
+					Enqueue( "pkg.temp_remove_failed", LogLevel.Warning, tempDirectory, error.Message );
 				}
 			}
 
@@ -858,11 +841,9 @@ internal sealed class PackageCatalog : ISuspensible
 		{
 			WriteInstalledManifest( gameDirectory, manifest, definitions, installed, packageName, description );
 		}
-		catch( Exception error ) when(
-			error is IOException or UnauthorizedAccessException or NotSupportedException or JsonException )
+		catch( Exception error ) when( error is IOException or UnauthorizedAccessException or NotSupportedException or JsonException )
 		{
-			Enqueue( "pkg.files_installed_manifest_failed", "Installed the package files, but could not update {0}: {1}",
-				LogLevel.Warning );
+			Enqueue( "pkg.files_installed_manifest_failed", LogLevel.Warning );
 		}
 	}
 
@@ -1083,26 +1064,16 @@ internal sealed class PackageCatalog : ISuspensible
 			HttpStatusCode.Unauthorized =>
 				"The GitHub session expired. Log in again.",
 			HttpStatusCode.Forbidden =>
-				T( "pkg.access_denied", "GitHub denied access to {0}. Check the organization's OAuth App access restrictions.", GitHubRepositoryOptions.FullName ),
+				Sentences.Get( "pkg.access_denied", GitHubRepositoryOptions.FullName ),
 			HttpStatusCode.NotFound =>
-				T( "pkg.manifest_unreadable", "Could not read {0} from {1}.", PackageManifestPath, GitHubRepositoryOptions.FullName ),
+				Sentences.Get( "pkg.manifest_unreadable", PackageManifestPath, GitHubRepositoryOptions.FullName ),
 			_ => error.Message
 		};
 	}
 
-	private void Enqueue( string message, LogLevel level )
+	private void Enqueue( string message, LogLevel level, params object?[]? args )
 	{
-		m_Messages.Enqueue( (null, message, level, null) );
-	}
-
-	private void Enqueue( string key, string fallback, LogLevel level, params object?[]? args )
-	{
-		m_Messages.Enqueue( (key, fallback, level, args) );
-	}
-
-	private static string T( string key, string fallback, params object?[]? args )
-	{
-		return s_Sentences?.Get( key, fallback, args ) ?? Sentences.FormatFallback( fallback, args );
+		m_Messages.Enqueue( (message, level, args) );
 	}
 
 	private sealed class PackageDefinition

@@ -34,9 +34,6 @@ namespace Launcher;
 
 internal static class LauncherCli
 {
-	private static string T( LauncherApp app, string key, string fallback, params object?[]? args )
-		=> app.Sentences.Get( key, fallback, args );
-
 	public static int Run( LauncherApp app, string[] args )
 	{
 		string command = args[0].Trim().ToLowerInvariant();
@@ -82,66 +79,64 @@ internal static class LauncherCli
 			return RunTool( app, tool, args.Skip( 1 ).ToArray() );
 		}
 
-		app.Log.Error( "cli.unknown_command", "Unknown command: {0}", args[0] );
+		app.Log.Error( "cli.unknown_command", args[0] );
 		app.Log.Warning( BuildHelp( app ) );
 		return 2;
 	}
 
 	private static string BuildHelp( LauncherApp app )
 	{
-		Sentences t = app.Sentences;
 		StringBuilder builder = new StringBuilder();
-		builder.AppendLine( t.Get( "cli.title", "Limitless Potential Launcher" ) );
+		builder.AppendLine( Sentences.Get( "cli.title" ) );
 		builder.AppendLine();
-		builder.AppendLine( t.Get( "cli.usage", "Usage:" ) );
-		builder.AppendLine( t.Get( "cli.help.gui", "  LPLauncher                       Launch the GUI" ) );
-		builder.AppendLine( t.Get( "cli.help.help", "  LPLauncher help                  Show this help" ) );
-		builder.AppendLine( t.Get( "cli.help.version", "  LPLauncher version               Print launcher version" ) );
-		builder.AppendLine( t.Get( "cli.help.detect", "  LPLauncher detect [path]         Detect Half-Life installation" ) );
-		builder.AppendLine( t.Get( "cli.help.packages", "  LPLauncher packages [--game dir] List packages and installed versions" ) );
-		builder.AppendLine( t.Get( "cli.help.releases", "  LPLauncher releases [--refresh]  List known releases" ) );
-		builder.AppendLine( t.Get( "cli.help.install_usage", "  LPLauncher install <name> [--version X.Y.Z] [--game dir]" ) );
-		builder.AppendLine( t.Get( "cli.help.install", "                                   Install/update a package" ) );
+		builder.AppendLine( Sentences.Get( "cli.usage" ) );
+		builder.AppendLine( Sentences.Get( "cli.help.gui" ) );
+		builder.AppendLine( Sentences.Get( "cli.help.help" ) );
+		builder.AppendLine( Sentences.Get( "cli.help.version" ) );
+		builder.AppendLine( Sentences.Get( "cli.help.detect" ) );
+		builder.AppendLine( Sentences.Get( "cli.help.packages" ) );
+		builder.AppendLine( Sentences.Get( "cli.help.releases" ) );
+		builder.AppendLine( Sentences.Get( "cli.help.install_usage" ) );
+		builder.AppendLine( Sentences.Get( "cli.help.install" ) );
 
 		ITool[] tools = ToolRegistry.CliTools.ToArray();
 		if( tools.Length > 0 )
 		{
 			builder.AppendLine();
-			builder.AppendLine( t.Get( "cli.tools", "Tools:" ) );
+			builder.AppendLine( Sentences.Get( "cli.tools" ) );
 			foreach( ITool tool in tools )
 			{
 				string name = "--" + ToolUtil.NormalizeCliName( tool.GetCLIName() ?? tool.GetName() );
-				builder.AppendLine( t.Get( "cli.tool_line", "  LPLauncher {0,-24} {1}", name, t.Translate( tool.GetDescription() ) ) );
+				builder.AppendLine( Sentences.Get( "cli.tool_line", name, Sentences.Get( tool.GetDescription() ) ) );
 			}
-			builder.AppendLine( t.Get( "cli.tool_help_hint", "  Run 'LPLauncher --<tool> --help' to list a tool's options." ) );
+			builder.AppendLine( Sentences.Get( "cli.tool_help_hint" ) );
 		}
 
 		builder.AppendLine();
-		builder.AppendLine( t.Get( "cli.notes", "Notes:" ) );
-		builder.AppendLine( t.Get( "cli.note.gui", "  - Running with no arguments opens the ImGui launcher." ) );
-		builder.AppendLine( t.Get( "cli.note.install", "  - 'install' downloads from the same release catalog used by the GUI." ) );
-		builder.AppendLine( t.Get( "cli.note.tools", "  - Tools can also be invoked as: LPLauncher <toolname> [args]" ) );
+		builder.AppendLine( Sentences.Get( "cli.notes" ) );
+		builder.AppendLine( Sentences.Get( "cli.note.gui" ) );
+		builder.AppendLine( Sentences.Get( "cli.note.install" ) );
+		builder.AppendLine( Sentences.Get( "cli.note.tools" ) );
 		return builder.ToString().TrimEnd();
 	}
 
 	private static string BuildToolHelp( LauncherApp app, ITool tool, IReadOnlyList<ToolArgument> arguments )
 	{
-		Sentences t = app.Sentences;
 		StringBuilder builder = new StringBuilder();
 		string name = "--" + ToolUtil.NormalizeCliName( tool.GetCLIName() ?? tool.GetName() );
-		builder.AppendLine( t.Get( "cli.tool_title", "Tool: {0} ({1})", tool.GetName(), name ) );
+		builder.AppendLine( Sentences.Get( "cli.tool_title", tool.GetName(), name ) );
 
 		if( !string.IsNullOrWhiteSpace( tool.GetDescription() ) )
 		{
-			builder.AppendLine( t.Translate( tool.GetDescription() ) );
+			builder.AppendLine( Sentences.Get( tool.GetDescription() ) );
 		}
 
 		builder.AppendLine();
-		builder.AppendLine( t.Get( "cli.options", "Options:" ) );
+		builder.AppendLine( Sentences.Get( "cli.options" ) );
 
 		foreach( ToolArgument argument in arguments )
 		{
-			builder.AppendLine( "  " + ToolArgumentParser.Describe( argument, t ) );
+			builder.AppendLine( "  " + ToolArgumentParser.Describe( argument ) );
 		}
 
 		return builder.ToString().TrimEnd();
@@ -163,9 +158,9 @@ internal static class LauncherCli
 		{
 			if( !ToolArgumentParser.TryParse( definitions, rawArgs, out Dictionary<string, object> values, out string? error ) )
 			{
-				app.Log.Error( "cli.tool_parse_error", "[tool:{0}] {1}", tool.GetName(), error );
+				app.Log.Error( "cli.tool_parse_error",tool.GetName(), error );
 				string name = "--" + ToolUtil.NormalizeCliName( tool.GetCLIName() ?? tool.GetName() );
-				app.Log.Warning( "cli.tool_help_available", "Use 'LPLauncher {0} --help' for available options.", name );
+				app.Log.Warning( "cli.tool_help_available", name );
 				return 2;
 			}
 
@@ -174,7 +169,7 @@ internal static class LauncherCli
 		}
 		else if( rawArgs.Length > 0 )
 		{
-			app.Log.Error( "cli.tool_no_args", "[tool:{0}] This tool takes no arguments: {1}", tool.GetName(), string.Join( " ", rawArgs ) );
+			app.Log.Error( "cli.tool_no_args", tool.GetName(), string.Join( " ", rawArgs ) );
 			return 2;
 		}
 
@@ -194,7 +189,7 @@ internal static class LauncherCli
 		}
 		catch( OperationCanceledException )
 		{
-			app.Log.Warning( "cli.cancelled", "Cancelled." );
+			app.Log.Warning( "cli.cancelled" );
 			return 130;
 		}
 		finally
@@ -217,11 +212,11 @@ internal static class LauncherCli
 				return 0;
 			}
 
-			app.Log.Warning( "log.steam_no_executable", "Steam folder found but no Half-Life executable in: {0}", directory );
+			app.Log.Warning( "log.steam_no_executable", directory );
 			return 1;
 		}
 
-		app.Log.Error( "cli.hl_not_detected", "Half-Life was not detected." );
+		app.Log.Error( "cli.hl_not_detected" );
 		return 1;
 	}
 
@@ -253,7 +248,7 @@ internal static class LauncherCli
 		{
 			string latest = status.LatestRelease is null ? "-" : status.LatestText;
 			string marker = status.IsUpdateAvailable ? "*" : " ";
-			app.Log.Print( "cli.package_status", "{0} {1}\tinstalled={2}\tlatest={3}", marker, status.Name, status.InstalledText, latest );
+			app.Log.Print( "cli.package_status", marker, status.Name, status.InstalledText, latest );
 		}
 
 		return 0;
@@ -273,7 +268,7 @@ internal static class LauncherCli
 		IReadOnlyList<ReleaseEntry> releases = app.GitHubReleases.Releases;
 		if( releases.Count == 0 )
 		{
-			app.Log.Print( "cli.no_releases", "No releases loaded." );
+			app.Log.Print( "cli.no_releases" );
 			if( app.GitHubReleases.Error is { } err )
 			{
 				app.Log.Error( err );
@@ -284,8 +279,12 @@ internal static class LauncherCli
 
 		foreach( ReleaseEntry entry in releases )
 		{
-			string channel = T( app, entry.IsInternal ? "cli.channel.internal" : "cli.channel.public", entry.IsInternal ? "internal" : "standard" );
-			app.Log.Print( "cli.release_line", "{0}\t{1}\t{2}\t{3}", entry.PackageName, entry.VersionText, channel, entry.TagText );
+			app.Log.Print( "cli.release_line",
+				entry.PackageName,
+				entry.VersionText,
+				Sentences.Get( entry.IsInternal ? "cli.channel.internal" : "cli.channel.public" ),
+				entry.TagText
+			);
 		}
 
 		return 0;
@@ -295,8 +294,8 @@ internal static class LauncherCli
 	{
 		if( args.Length < 2 )
 		{
-			app.Log.Error( "cli.missing_package_name", "Missing package name." );
-			app.Log.Warning( "cli.install_usage", "Usage: LPLauncher install <name> [--version X.Y.Z] [--game dir]" );
+			app.Log.Error( "cli.missing_package_name" );
+			app.Log.Warning( "cli.install_usage" );
 			return 2;
 		}
 
@@ -332,7 +331,7 @@ internal static class LauncherCli
 
 		if( status is null )
 		{
-			app.Log.Error( "cli.unknown_package", "Unknown package: {0}", packageName );
+			app.Log.Error( "cli.unknown_package", packageName );
 			return 1;
 		}
 
@@ -345,7 +344,7 @@ internal static class LauncherCli
 		{
 			if( !PackageVersion.TryParse( versionText, out int[] wanted ) )
 			{
-				app.Log.Error( "cli.invalid_version", "Invalid version: {0}", versionText );
+				app.Log.Error( "cli.invalid_version", versionText );
 				return 2;
 			}
 
@@ -361,22 +360,22 @@ internal static class LauncherCli
 
 		if( entry is null )
 		{
-			app.Log.Error( "cli.no_release_for", "No release found for {0}.", packageName );
+			app.Log.Error( "cli.no_release_for", packageName );
 			return 1;
 		}
 
-		app.Log.Print( "cli.installing", "Installing {0} {1} ({2})...", entry.PackageName, entry.VersionText, entry.ChannelText );
+		app.Log.Print( "cli.installing", entry.PackageName, entry.VersionText, entry.ChannelText );
 		app.Packages.InstallRelease( entry, status.Description );
 		WaitFor( () => !app.Packages.IsInstalling );
 		Drain( app );
 
 		if( app.Packages.InstallFailed )
 		{
-			app.Log.Error( "pkg.install_failed_generic", "Installation failed.", app.Packages.InstallMessage );
+			app.Log.Error( "pkg.install_failed_generic", app.Packages.InstallMessage );
 			return 1;
 		}
 
-		app.Log.Success( "pkg.done", "Done.", app.Packages.InstallMessage );
+		app.Log.Success( "pkg.done", app.Packages.InstallMessage );
 		return 0;
 	}
 
