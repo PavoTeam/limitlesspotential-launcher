@@ -156,7 +156,7 @@ internal sealed class OptionsBar
 		foreach( string code in Sentences.AvailableLanguages )
 		{
 			bool selected = string.Equals( Sentences.Language, code, StringComparison.OrdinalIgnoreCase );
-			string label = Sentences.Get( $"lang_{code}" ) + "##lang_" + code;
+			string label = $"{code}##lang_{code}";
 
 			if( ImGui.MenuItem( label, string.Empty, selected, true ) && !selected )
 			{

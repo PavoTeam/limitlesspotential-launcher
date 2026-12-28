@@ -1,8 +1,5 @@
 {
-  "lang": "es",
-  "lang_en": "Inglés",
-  "lang_es": "Español",
-  "lang_pt": "Portugués",
+  "language": "Español",
   "menu.game": "Juego",
   "menu.tools": "Herramientas",
   "menu.settings": "Ajustes",
