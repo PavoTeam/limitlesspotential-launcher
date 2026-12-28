@@ -47,7 +47,7 @@ public static class g_ProjectInfo
   </ItemGroup>
 
   <ItemGroup>
-    <Compile Include="..\utils\SemanticVersion.cs">
+    <Compile Include="..\utils\SemanticVersion\SemanticVersion.cs">
       <Link>SemanticVersion.cs</Link>
     </Compile>
     <Compile Include="..\utils\Steam\Path.cs">
