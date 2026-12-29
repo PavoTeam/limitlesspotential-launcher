@@ -41,10 +41,7 @@ internal static class Sentences
 	private static readonly object m_Lock = new();
 
 	// Single in-memory dictionary: reset to English defaults and updated in place on language change.
-	private static readonly Dictionary<string, string> m_Sentences = new Dictionary<string, string>( StringComparer.Ordinal );
-
-	// Static reverse lookup (English sentence -> key) so English text descriptions also translate.
-	private static readonly Dictionary<string, string> m_EnglishToKey;
+	private static Dictionary<string, string> m_Sentences;
 
 	private static readonly List<LocalizationProvider> m_Providers = new List<LocalizationProvider>();
 
@@ -90,13 +87,28 @@ internal static class Sentences
 
 	static Sentences()
 	{
-		m_EnglishToKey = BuildEnglishToKey( CreateDefaults() );
+		string path = Path.Join( AppContext.BaseDirectory, "trans", DefaultLanguage + ".json" );
 
-		WriteDefaultLanguageFile();
+		try
+		{
+			string? directory = Path.GetDirectoryName( path );
+
+			if( !string.IsNullOrEmpty( directory ) )
+				Directory.CreateDirectory( directory );
+
+			File.WriteAllText( path,
+				JsonConvert.SerializeObject( CreateDefaults(), Formatting.Indented ),
+				new System.Text.UTF8Encoding( encoderShouldEmitUTF8Identifier: false )
+			);
+		}
+		catch( Exception error ) when( error is IOException or UnauthorizedAccessException )
+		{
+			m_Logger.Warning?.Log( $"Failed to write default language file \"{path}\"\n{error.Message}" );
+		}
 
 		lock( m_Lock )
 		{
-			ResetToDefaults();
+			m_Sentences = CreateDefaults();
 			RefreshLanguages();
 		}
 	}
@@ -106,37 +118,27 @@ internal static class Sentences
 		if( string.IsNullOrEmpty( key ) )
 			return string.Empty;
 
-		string text;
+		string? value;
 
 		lock( m_Lock )
 		{
-			if( !m_Sentences.TryGetValue( key, out string? value ) || string.IsNullOrEmpty( value ) )
+			if( !m_Sentences.TryGetValue( key, out value ) || string.IsNullOrEmpty( value ) )
 			{
-				// Allow passing an English sentence (tool descriptions, etc.) or a missing key as fallback.
-				if( m_EnglishToKey.TryGetValue( key, out string? mappedKey ) )
-				{
-					value = m_Sentences.TryGetValue( mappedKey, out string? mappedValue ) ? mappedValue : key;
-				}
-				else
-				{
-					value = key;
-				}
+				value = key;
 			}
-
-			text = value ?? key;
 		}
 
 		if( args.Length == 0 )
-			return text;
+			return value;
 
 		try
 		{
-			return string.Format( System.Globalization.CultureInfo.CurrentCulture, text, args );
+			return string.Format( System.Globalization.CultureInfo.CurrentCulture, value, args );
 		}
 		catch( FormatException )
 		{
 			m_Logger.Error.Log( "language.fail_format", Language, key );
-			return text;
+			return value;
 		}
 	}
 
@@ -155,7 +157,7 @@ internal static class Sentences
 		lock( m_Lock )
 		{
 			// Always start from clean English defaults so switching languages never leaves stale translations.
-			ResetToDefaults();
+			m_Sentences = CreateDefaults();
 			RefreshLanguages();
 
 			if( code == DefaultLanguage )
@@ -203,7 +205,7 @@ internal static class Sentences
 				}
 				catch( Exception error )
 				{
-					ResetToDefaults();
+					m_Sentences = CreateDefaults();
 					Language = DefaultLanguage;
 					loadError = error;
 				}
@@ -237,16 +239,6 @@ internal static class Sentences
 		if( loaded )
 		{
 			m_Logger.Print( "language.set", Language );
-		}
-	}
-
-	private static void ResetToDefaults()
-	{
-		m_Sentences.Clear();
-
-		foreach( KeyValuePair<string, string> property in CreateDefaults() )
-		{
-			m_Sentences[ property.Key ] = property.Value;
 		}
 	}
 
@@ -295,40 +287,6 @@ internal static class Sentences
 			return "turkish";
 
 		return value.Length == 0 ? DefaultLanguage : value;
-	}
-
-	private static Dictionary<string, string> BuildEnglishToKey( Dictionary<string, string> defaults )
-	{
-		Dictionary<string, string> map = new Dictionary<string, string>( StringComparer.Ordinal );
-
-		foreach( KeyValuePair<string, string> kv in defaults )
-		{
-			map.TryAdd( kv.Value, kv.Key );
-		}
-
-		return map;
-	}
-
-	private static void WriteDefaultLanguageFile()
-	{
-		string path = Path.Join( AppContext.BaseDirectory, "trans", DefaultLanguage + ".json" );
-
-		try
-		{
-			string? directory = Path.GetDirectoryName( path );
-
-			if( !string.IsNullOrEmpty( directory ) )
-				Directory.CreateDirectory( directory );
-
-			File.WriteAllText( path,
-				JsonConvert.SerializeObject( CreateDefaults(), Formatting.Indented ),
-				new System.Text.UTF8Encoding( encoderShouldEmitUTF8Identifier: false )
-			);
-		}
-		catch( Exception error ) when( error is IOException or UnauthorizedAccessException )
-		{
-			m_Logger.Warning?.Log( $"Failed to write default language file \"{path}\"\n{error.Message}" );
-		}
 	}
 
 	// Pre-defined translations embeeded
