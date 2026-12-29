@@ -35,11 +35,17 @@ internal static class Sentences
 {
 	public const string DefaultLanguage = "english";
 
-	private static readonly object m_Lock = new();
-	public static LauncherLog? m_Log;
-	private static readonly Dictionary<string, string> m_Sentences = InitSentences();
+	public static Logger.Logger m_Logger = Logger.GlobalLogger.FirstOrDefault( "Language" );
 
-	private static readonly List<string> m_Languages = new();
+	private static readonly object m_Lock = new();
+
+	// Single in-memory dictionary: reset to English defaults and updated in place on language change.
+	private static readonly Dictionary<string, string> m_Sentences = new Dictionary<string, string>( StringComparer.Ordinal );
+
+	// Static reverse lookup (English sentence -> key) so English text descriptions also translate.
+	private static readonly Dictionary<string, string> m_EnglishToKey;
+
+	private static readonly List<string> m_Languages = new List<string>();
 
 	public static string Language { get; private set; } = DefaultLanguage;
 
@@ -54,19 +60,46 @@ internal static class Sentences
 		}
 	}
 
-	public static string Get( string key, params object?[]? args )
+	static Sentences()
 	{
+		m_EnglishToKey = BuildEnglishToKey( CreateDefaults() );
+
+		WriteDefaultLanguageFile();
+
+		lock( m_Lock )
+		{
+			ResetToDefaults();
+			RefreshLanguages();
+		}
+	}
+
+	public static string Get( string key, params ReadOnlySpan<object?> args )
+	{
+		if( string.IsNullOrEmpty( key ) )
+			return string.Empty;
+
 		string text;
 
 		lock( m_Lock )
 		{
-			text = m_Sentences.TryGetValue( key, out string? value ) && !string.IsNullOrEmpty( value ) ? value : key;
+			if( !m_Sentences.TryGetValue( key, out string? value ) || string.IsNullOrEmpty( value ) )
+			{
+				// Allow passing an English sentence (tool descriptions, etc.) or a missing key as fallback.
+				if( m_EnglishToKey.TryGetValue( key, out string? mappedKey ) )
+				{
+					value = m_Sentences.TryGetValue( mappedKey, out string? mappedValue ) ? mappedValue : key;
+				}
+				else
+				{
+					value = key;
+				}
+			}
+
+			text = value ?? key;
 		}
 
-		if( args is null || args.Length == 0 )
-		{
+		if( args.Length == 0 )
 			return text;
-		}
 
 		try
 		{
@@ -74,75 +107,143 @@ internal static class Sentences
 		}
 		catch( FormatException )
 		{
+			m_Logger.Error.Log( "language.fail_format", Language, key );
 			return text;
 		}
 	}
 
 	public static void SetLanguage( string? language )
 	{
-		if( string.IsNullOrWhiteSpace( language ) )
-			language = DefaultLanguage;
-
-		if( string.Equals( language, DefaultLanguage, StringComparison.Ordinal ) )
-			return;
-
 		string code = NormalizeLanguage( language );
-
 		string dir = Path.Join( AppContext.BaseDirectory, "trans" );
 		string path = Path.Join( dir, code + ".json" );
 
+		List<string>? missingKeys = null;
+		List<string>? invalidKeys = null;
+		string? missingFile = null;
+		Exception? loadError = null;
+		bool loaded = false;
+
 		lock( m_Lock )
 		{
-			try
+			// Always start from clean English defaults so switching languages never leaves stale translations.
+			ResetToDefaults();
+			RefreshLanguages();
+
+			if( code == DefaultLanguage )
 			{
-				m_Languages.Clear();
-
-				foreach( string file in Directory.EnumerateFiles( dir, "*.json", SearchOption.TopDirectoryOnly ).OrderBy( p => p, StringComparer.OrdinalIgnoreCase ) )
-				{
-					string available_codes = NormalizeLanguage( Path.GetFileNameWithoutExtension( file ) );
-					m_Languages.Add( available_codes );
-				}
-
-				if( m_Languages.Count == 0 )
-				{
-					m_Log?.Critical( $"No languages could be found at {dir}" );
-					return;
-				}
-
-				JObject root = JObject.Parse( File.ReadAllText( path, System.Text.Encoding.UTF8 ) );
-				Dictionary<string, string> values = new( StringComparer.Ordinal );
-
-				foreach( KeyValuePair<string, string> property in m_Sentences )
-				{
-					if( root.TryGetValue( property.Key, out JToken? value ) && value is not null )
-					{
-						if( value.Type == JTokenType.String )
-						{
-							string? sentence = value.Value<string>();
-
-							if( !string.IsNullOrWhiteSpace( sentence ) )
-							{
-								m_Sentences[ property.Key ] = sentence;
-								continue;
-							}
-						}
-						m_Log?.Warning( "log.lang_key_not_string", property.Key, Path.GetFileName( path ) );
-					}
-					else
-					{
-						m_Log?.Warning( "log.lang_key_not_found", property.Key, Path.GetFileName( path ) );
-					}
-				}
-
-				Language = code;
+				Language = DefaultLanguage;
+				loaded = true;
 			}
-			catch( Exception error )
+			else if( !File.Exists( path ) )
 			{
-				m_Log?.Warning( $"Failed to load language file \"{path}\"\n{error.Message}" );
+				Language = DefaultLanguage;
+				missingFile = path;
+			}
+			else
+			{
+				try
+				{
+					JObject root = JObject.Parse( File.ReadAllText( path, System.Text.Encoding.UTF8 ) );
+					string[] defaultKeys = m_Sentences.Keys.ToArray();
+					missingKeys = new List<string>();
+					invalidKeys = new List<string>();
+
+					foreach( string key in defaultKeys )
+					{
+						if( root[ key ] is not { Type: JTokenType.String } token || string.IsNullOrWhiteSpace( token.Value<string>() ) )
+						{
+							if( root[ key ] is null )
+								missingKeys.Add( key );
+							else
+								invalidKeys.Add( key );
+						}
+					}
+
+					foreach( JProperty property in root.Properties() )
+					{
+						string? sentence = property.Value.Type == JTokenType.String ? property.Value.Value<string>() : null;
+
+						if( !string.IsNullOrWhiteSpace( sentence ) )
+						{
+							m_Sentences[ property.Name ] = sentence;
+						}
+					}
+
+					Language = code;
+					loaded = true;
+				}
+				catch( Exception error )
+				{
+					ResetToDefaults();
+					Language = DefaultLanguage;
+					loadError = error;
+				}
 			}
 		}
 
-		m_Log?.Info( "log.language_set", Get( "language" ) );
+		if( missingFile is not null )
+		{
+			m_Logger.Error.Log( "language.file_not_found", missingFile );
+		}
+
+		if( loadError is not null )
+		{
+			m_Logger.Error.Log( "language.file_fail_load", path, loadError.Message );
+		}
+
+		if( missingKeys is not null )
+		{
+			foreach( string key in missingKeys )
+			{
+				m_Logger.Error.Log( "language.key_not_found", Language, key, Path.GetFileName( path ) );
+			}
+		}
+
+		if( invalidKeys is not null )
+		{
+			foreach( string key in invalidKeys )
+				m_Logger.Error.Log( "language.key_not_string", Language, key, Path.GetFileName( path ) );
+		}
+
+		if( loaded )
+		{
+			m_Logger.Print( "language.set", Language );
+		}
+	}
+
+	private static void ResetToDefaults()
+	{
+		m_Sentences.Clear();
+
+		foreach( KeyValuePair<string, string> property in CreateDefaults() )
+		{
+			m_Sentences[ property.Key ] = property.Value;
+		}
+	}
+
+	// Must be called while holding m_Lock.
+	private static void RefreshLanguages()
+	{
+		m_Languages.Clear();
+
+		string dir = Path.Join( AppContext.BaseDirectory, "trans" );
+
+		if( Directory.Exists( dir ) )
+		{
+			foreach( string file in Directory.EnumerateFiles( dir, "*.json", SearchOption.TopDirectoryOnly ).OrderBy( p => p, StringComparer.OrdinalIgnoreCase ) )
+			{
+				string code = NormalizeLanguage( Path.GetFileNameWithoutExtension( file ) );
+
+				if( !m_Languages.Contains( code ) )
+				{
+					m_Languages.Add( code );
+				}
+			}
+		}
+
+		m_Languages.Remove( DefaultLanguage );
+		m_Languages.Insert( 0, DefaultLanguage );
 	}
 
 	private static string NormalizeLanguage( string? language )
@@ -152,16 +253,60 @@ internal static class Sentences
 
 		string value = language.Trim().Replace( '_', '-' ).ToLowerInvariant();
 
-		if( value.Length == 0 )
+		// Support legacy short codes stored in older settings.json files.
+		if( value == "en" || value.StartsWith( "en-", StringComparison.Ordinal ) )
 			return DefaultLanguage;
 
-		return value;
+		if( value == "es" || value.StartsWith( "es-", StringComparison.Ordinal ) )
+			return "spanish";
+
+		if( value == "pt" || value.StartsWith( "pt-", StringComparison.Ordinal ) )
+			return "portuguese";
+
+		if( value == "tr" || value.StartsWith( "tr-", StringComparison.Ordinal ) )
+			return "turkish";
+
+		return value.Length == 0 ? DefaultLanguage : value;
+	}
+
+	private static Dictionary<string, string> BuildEnglishToKey( Dictionary<string, string> defaults )
+	{
+		Dictionary<string, string> map = new Dictionary<string, string>( StringComparer.Ordinal );
+
+		foreach( KeyValuePair<string, string> kv in defaults )
+		{
+			map.TryAdd( kv.Value, kv.Key );
+		}
+
+		return map;
+	}
+
+	private static void WriteDefaultLanguageFile()
+	{
+		string path = Path.Join( AppContext.BaseDirectory, "trans", DefaultLanguage + ".json" );
+
+		try
+		{
+			string? directory = Path.GetDirectoryName( path );
+
+			if( !string.IsNullOrEmpty( directory ) )
+				Directory.CreateDirectory( directory );
+
+			File.WriteAllText( path,
+				JsonConvert.SerializeObject( CreateDefaults(), Formatting.Indented ),
+				new System.Text.UTF8Encoding( encoderShouldEmitUTF8Identifier: false )
+			);
+		}
+		catch( Exception error ) when( error is IOException or UnauthorizedAccessException )
+		{
+			m_Logger.Warning?.Log( $"Failed to write default language file \"{path}\"\n{error.Message}" );
+		}
 	}
 
 	// Pre-defined translations embeeded
-	private static Dictionary<string, string> InitSentences()
+	private static Dictionary<string, string> CreateDefaults()
 	{
-		Dictionary<string, string> sentences = new Dictionary<string, string>( StringComparer.Ordinal )
+		return new Dictionary<string, string>( StringComparer.Ordinal )
 		{
 			[ "language" ] = "English",
 			[ "menu.game" ] = "Game",
@@ -293,18 +438,30 @@ internal static class Sentences
 			[ "window.resume_failed" ] = "Could not resume launcher data: {0}",
 			[ "app.github_login_required" ] = "You must be logged into GitHub to access internal packages/releases.",
 			[ "app.github_login_required_hint" ] = "Use Settings > Github > Log in, or run: lp --github-login",
-			[ "log.language_set" ] = "Language set to '{0}'.",
+
+			// =================================================
+			// Sentences class
+			// =================================================
+			[ "language.set" ] = "Language set to '{0}'.",
+			[ "language.key_not_string" ] = "{0}: key name '{1}' is empty or not a string.",
+			[ "language.key_not_found" ] = "{0}: key '{1}' missing from JSON.",
+			[ "language.file_not_found" ] = "Language file not found: {0}",
+			[ "language.fail_format" ] = "{0}: key name '{1}' has bad formating.",
+			[ "language.file_fail_load" ] = "Failed to load language file '{0}'\n{1}",
+
+
+			// =================================================
+			// Discord
+			// =================================================
+			[ "discord.rpc_connected" ] = "Connected to Discord RPC.",
+			[ "discord.rpc_disconnected" ] = "Disconnected from Discord RPC.",
+			[ "discord.rpc_connect_failed" ] = "Could not connect Discord Rich Presence: {0}",
+			[ "discord.button_download" ] = "Download",
+
 			[ "log.invalid_path" ] = "Invalid path: {0}",
 			[ "log.game_dir_not_found" ] = "Game directory not found: {0}",
 			[ "log.launcher_cache_saved" ] = "Launcher cache saved to {0}",
 			[ "log.launcher_cache_failed" ] = "Could not save launcher cache: {0}",
-			[ "log.rpc_connected" ] = "Discord Rich Presence connected.",
-			[ "log.rpc_connect_failed" ] = "Could not connect Discord Rich Presence: {0}",
-			[ "log.rpc_disconnected" ] = "Discord Rich Presence disconnected.",
-			[ "log.rpc_reconnect_failed" ] = "Could not reconnect Discord Rich Presence: {0}",
-			[ "log.rpc_disabled" ] = "Discord Rich Presence disabled.",
-			[ "log.rpc_not_running" ] = "Discord not running: {0}",
-			[ "log.rpc_disposed" ] = "Discord Rich Presence disposed.",
 			[ "window.created" ] = "Window created ({0}x{1}).",
 			[ "window.backend" ] = "Graphics backend: {0}.",
 			[ "github.code_copied_opened" ] = "GitHub device code copied to the clipboard and opened in the browser.",
@@ -371,11 +528,6 @@ internal static class Sentences
 			[ "log.cache_save_failed" ] = "Could not save {0}: {1}",
 			[ "log.cache_read_failed" ] = "Could not read {0} ({1}). Starting with a fresh cache.",
 			[ "log.cache_create_failed" ] = "Could not create {0}: {1}",
-			[ "log.lang_file_not_found" ] = "Language file not found: {0}",
-			[ "log.lang_key_not_string" ] = "Language key name '{0}' is empty or not a string.",
-			[ "log.lang_key_not_found" ] = "Language key '{0}' missing from JSON.",
-			[ "log.rpc_connected_short" ] = "Connected to Discord RPC.",
-			[ "log.rpc_disconnected_short" ] = "Disconnected from Discord RPC.",
 			[ "log.opening_dir_browser" ] = "Opening the directory browser.",
 			[ "tool.dir_empty" ] = "Directory path is empty.",
 			[ "tool.dir_declined" ] = "Directory creation declined: {0}",
@@ -558,30 +710,7 @@ internal static class Sentences
 			[ "updater.mark_exec_failed" ] = "Could not mark {0} as executable: {1}",
 			[ "updater.copy_perms_failed" ] = "Could not copy permissions from {0} to {1}: {2}",
 			[ "updater.remove_dir_failed" ] = "Could not remove {0}: {1}",
-			[ "rpc.button.download" ] = "Download",
-			[ "rpc.button.discord" ] = "Discord",
 			[ "github.unknown_user" ] = "unknown"
 		};
-
-		string path = Path.Join( AppContext.BaseDirectory, "trans", "english.json" );
-
-		try
-		{
-			string? directory = Path.GetDirectoryName( path );
-
-			if( !string.IsNullOrEmpty( directory ) )
-				Directory.CreateDirectory( directory );
-
-			File.WriteAllText( path,
-				JsonConvert.SerializeObject( sentences, Formatting.Indented ),
-				new System.Text.UTF8Encoding( encoderShouldEmitUTF8Identifier: false )
-			);
-		}
-		catch( Exception error )
-		{
-			m_Log?.Warning( $"Failed to write default language file \"{path}\"\n{error.Message}" );
-		}
-
-		return sentences;
 	}
 }

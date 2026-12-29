@@ -115,19 +115,20 @@ internal sealed class SettingsWindow
 		for( int i = 0; i < LogLevels.Length; i++ )
 		{
 			LogLevel level = LogLevels[i];
-			string key = level.ToString().ToLowerInvariant();
-			string label = Sentences.Get( $"loglevel.{key}", level.ToString() );
+			string name = level.ToString();
+			string key = name.ToLowerInvariant();
+			string label = Sentences.Get( $"loglevel.{key}" );
 			string description = Sentences.Get( $"loglevel.{key}.description" );
 			string id = "##loglevel_" + key;
 
 			ImGui.ColorButton( "##logcolor_" + i, LogLevelColors.Get( level ), ImGuiColorEditFlags.NoTooltip, new Vector2( 14, 14 ) );
 			ImGui.SameLine();
 
-			bool enabled = m_App.Cache.IsLogLevelEnabled( level );
+			bool enabled = m_App.Cache.IsLogLevelEnabled( name );
 
 			if( ImGui.Checkbox( label + id, ref enabled ) )
 			{
-				m_App.Cache.SetLogLevelEnabled( level, enabled );
+				m_App.Cache.SetLogLevelEnabled( name, enabled );
 				m_App.Cache.Save();
 			}
 

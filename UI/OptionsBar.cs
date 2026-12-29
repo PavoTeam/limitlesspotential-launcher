@@ -156,6 +156,8 @@ internal sealed class OptionsBar
 		foreach( string code in Sentences.AvailableLanguages )
 		{
 			bool selected = string.Equals( Sentences.Language, code, StringComparison.OrdinalIgnoreCase );
+
+			// Label is simply the JSON file name (without extension) so external users can drop new files in trans/.
 			string label = $"{code}##lang_{code}";
 
 			if( ImGui.MenuItem( label, string.Empty, selected, true ) && !selected )

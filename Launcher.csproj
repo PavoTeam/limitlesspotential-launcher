@@ -47,22 +47,28 @@ public static class g_ProjectInfo
   </ItemGroup>
 
   <ItemGroup>
-    <Compile Include="..\utils\SemanticVersion\SemanticVersion.cs">
+	<Compile Include="..\utils\SemanticVersion\SemanticVersion.cs">
       <Link>SemanticVersion.cs</Link>
     </Compile>
+
     <Compile Include="..\utils\Steam\Path.cs">
       <Link>Path.cs</Link>
     </Compile>
+
     <Content Include="..\package.json">
       <Link>package.json</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <CopyToPublishDirectory>Never</CopyToPublishDirectory>
     </Content>
+
     <Content Include="trans\*.json">
       <Link>trans\%(Filename)%(Extension)</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
     </Content>
+
+	<ProjectReference Include="..\utils\logger\Logger.csproj" />
+
     <PackageReference Include="Veldrid.ImGui" Version="5.89.2-ga121087cad" />
     <PackageReference Include="Veldrid.StartupUtilities" Version="4.9.0" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />

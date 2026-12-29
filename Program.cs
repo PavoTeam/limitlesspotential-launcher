@@ -23,76 +23,57 @@ SOFTWARE.
 **/
 
 using System.Runtime.InteropServices;
+using Launcher.Diagnostics;
 using Launcher.Updates;
 
 namespace Launcher;
 
 internal static class Program
 {
-	private const int AttachParentProcess = -1;
-
 	[STAThread]
 	private static int Main( string[] args )
 	{
-		if( LauncherUpdater.TryHandleCommandLine( args, out int exitCode ) )
-		{
-			return exitCode;
-		}
-
-		LauncherUpdater.CleanupStaleDirectories();
+		// Early init: Cache, Sentences and Logger should be valid.
+		Cache cache = new Cache( null, new LauncherLog() );
+		AppLogger.Initialize( echoToConsole: false, cache );
+		Sentences.SetLanguage( cache.Language );
 
 		if( args.Length > 0 )
 		{
-			EnsureCliConsole();
+			CliConsole.Initialize();
+			AppLogger.SetEchoToConsole( true );
 		}
-
-		using LauncherApp app = new LauncherApp( echoToConsole: args.Length > 0, enableDiscord: args.Length == 0 );
 
 		try
 		{
-			if( args.Length > 0 )
+			if( LauncherUpdater.TryHandleCommandLine( args, out int exitCode ) )
 			{
-				return LauncherCli.Run( app, args );
+				return exitCode;
 			}
 
-			app.Log.Print( "log.startup", g_ProjectInfo.Version, RuntimeInformation.OSDescription, RuntimeInformation.ProcessArchitecture );
-			UI.LauncherWindowHost.Run( app );
-			return 0;
+			LauncherUpdater.CleanupStaleDirectories();
+
+			using LauncherApp app = new LauncherApp( echoToConsole: false, cache: cache, enableDiscord: args.Length == 0 );
+
+			try
+			{
+				if( args.Length > 0 )
+				{
+					return LauncherCli.Run( app, args );
+				}
+
+				app.Log.Info( "log.startup", g_ProjectInfo.Version, RuntimeInformation.OSDescription, RuntimeInformation.ProcessArchitecture );
+				UI.LauncherWindowHost.Run( app );
+				return 0;
+			}
+			finally
+			{
+				app.Cache.Save();
+			}
 		}
 		finally
 		{
-			app.Cache.Save();
+			CliConsole.Flush();
 		}
 	}
-
-	/// <summary>
-	/// The project is built as WinExe (no console window for the GUI).
-	/// In CLI mode attach to the parent console, or allocate one when launched without a terminal.
-	/// </summary>
-	private static void EnsureCliConsole()
-	{
-		// Redirected stdout/stderr is already wired to the parent's pipes, even for a WinExe.
-		// Attaching or allocating a console here would steal the standard handles and lose output.
-		if( !OperatingSystem.IsWindows() || Console.IsOutputRedirected )
-			return;
-
-		bool attached = AttachConsole( AttachParentProcess );
-
-		if( !attached )
-		{
-			AllocConsole();
-		}
-
-		// Standard streams must be reopened after attaching to a console.
-		Console.SetOut( new StreamWriter( Console.OpenStandardOutput() ) { AutoFlush = true } );
-		Console.SetError( new StreamWriter( Console.OpenStandardError() ) { AutoFlush = true } );
-	}
-
-	[DllImport( "kernel32.dll", SetLastError = true )]
-	[return: MarshalAs( UnmanagedType.Bool )]
-	private static extern bool AttachConsole( int dwProcessId );
-
-	[DllImport( "kernel32.dll", SetLastError = true )]
-	[return: MarshalAs( UnmanagedType.Bool )]
-	private static extern bool AllocConsole();
 }

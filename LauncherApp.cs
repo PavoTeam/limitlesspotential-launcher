@@ -41,9 +41,7 @@ internal sealed class LauncherApp : IDisposable
 	{
 		Log = new LauncherLog( echoToConsole );
 		Cache = cache ?? new Cache( null, Log );
-		Log.SetLevelFilter( Cache.IsLogLevelEnabled );
-		Sentences.m_Log = Log;
-		Sentences.SetLanguage( Cache.Language );
+		Cache.ApplyLogLevels();
 		GitHub = new GitHubAuth( new GitHubTokenStore() );
 		GitHubReleases = new GitHubReleaseCatalog( GitHub );
 		Packages = new PackageCatalog( GitHub, GitHubReleases );

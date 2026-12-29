@@ -28,6 +28,15 @@ using Rpc = DiscordRpcLib::DiscordRPC;
 namespace Launcher.Diagnostics;
 
 /// <summary>
+/// Discord related utilities.
+/// /// In here instead of DiscordRPC in case i introduce chat game bridge later or other API types.
+/// </summary>
+internal static class Discord
+{
+	public static Logger.Logger m_Logger = Logger.GlobalLogger.FirstOrDefault( "Discord" );
+}
+
+/// <summary>
 /// Thread-safe Discord Rich Presence wrapper shared through <see cref="LauncherApp.DiscordPresence"/>.
 /// </summary>
 internal sealed class DiscordRPC : IDisposable
@@ -56,15 +65,20 @@ internal sealed class DiscordRPC : IDisposable
 		m_App = app;
 		m_DownloadButton = new Rpc.Button
 		{
-			Label = Sentences.Get( "rpc.button.download", "Download" ),
+			Label = Sentences.Get( "discord.button_download" ),
 			Url = "https://github.com/PavoTeam/limitlesspotential-launcher/releases"
 		};
 		m_DiscordButton = new Rpc.Button
 		{
-			Label = Sentences.Get( "rpc.button.discord", "Discord" ),
+			Label = "Discord",
 			Url = "https://discord.gg/2ErNUQh6fE"
 		};
 		m_Enabled = m_App.Cache.Get( EnabledCacheKey, true );
+
+		if( m_Enabled )
+		{
+			Discord.m_Logger.Info?.Log( "discord.rpc_connected" );
+		}
 
 		m_Presence = new Rpc.RichPresence
 		{
@@ -78,8 +92,9 @@ internal sealed class DiscordRPC : IDisposable
 		{
 			m_Client.Initialize();
 		}
-		catch
+		catch( Exception e )
 		{
+			Discord.m_Logger.Error.Log( "discord.rpc_connect_failed", e.Message );
 		}
 
 		m_Loop = Task.Run( () => UpdateLoopAsync( m_Cts.Token ) );
@@ -111,7 +126,7 @@ internal sealed class DiscordRPC : IDisposable
 			PushPresenceLocked();
 		}
 
-		m_App.Log.Info( "log.rpc_connected_short" );
+		Discord.m_Logger.Info?.Log( "discord.rpc_connected" );
 	}
 
 	public void Disable()
@@ -139,7 +154,7 @@ internal sealed class DiscordRPC : IDisposable
 			}
 		}
 
-		m_App.Log.Info( "log.rpc_disconnected_short" );
+		Discord.m_Logger.Info?.Log( "discord.rpc_disconnected" );
 	}
 
 	public void Toggle()
@@ -215,7 +230,7 @@ internal sealed class DiscordRPC : IDisposable
 
 	private void PushPresenceLocked()
 	{
-		if( !m_Enabled || m_Disposed )
+		if( !m_Enabled || m_Disposed || !m_Client.IsInitialized )
 		{
 			return;
 		}

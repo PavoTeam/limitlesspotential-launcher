@@ -86,7 +86,7 @@ public sealed class Cache
 	/// <summary>Absolute path of settings.json.</summary>
 	public string FilePath { get; }
 
-	/// <summary>UI language code (e.g. "en", "es"). Stored in settings.json.</summary>
+	/// <summary>UI language code (e.g. "english", "spanish"). Stored in settings.json.</summary>
 	public string Language
 	{
 		get
@@ -94,7 +94,7 @@ public sealed class Cache
 			lock( m_Lock )
 			{
 				string? value = m_Root.Value<string>( LanguageKey );
-				return string.IsNullOrWhiteSpace( value ) ? "en" : value.Trim().ToLowerInvariant();
+				return string.IsNullOrWhiteSpace( value ) ? Sentences.DefaultLanguage : value.Trim().ToLowerInvariant();
 			}
 		}
 		set
@@ -163,16 +163,11 @@ public sealed class Cache
 	}
 
 	/// <summary>
-	/// Whether a log level is enabled in user settings. All levels are enabled by default;
-	/// LogLevel.None (Print) is always enabled and cannot be disabled.
+	/// Whether a log level is enabled in user settings. All levels are enabled by default.
+	/// Plain Print messages are not levels and are always shown.
 	/// </summary>
-	internal bool IsLogLevelEnabled( LogLevel level )
+	internal bool IsLogLevelEnabled( string levelName )
 	{
-		if( level == LogLevel.None )
-		{
-			return true;
-		}
-
 		lock( m_Lock )
 		{
 			if( m_Root[LoggingKey] is not JObject logging )
@@ -180,18 +175,16 @@ public sealed class Cache
 				return true;
 			}
 
-			JToken? token = logging[LogLevelKey( level )];
+			JToken? token = logging[levelName.ToLowerInvariant()];
 			return token is null || token.Type != JTokenType.Boolean || token.Value<bool>();
 		}
 	}
 
-	internal void SetLogLevelEnabled( LogLevel level, bool enabled )
+	/// <summary>
+	/// Stores the level state in settings.json and applies it immediately to Logger.GlobalLogger (all loggers).
+	/// </summary>
+	internal void SetLogLevelEnabled( string levelName, bool enabled )
 	{
-		if( level == LogLevel.None )
-		{
-			return;
-		}
-
 		lock( m_Lock )
 		{
 			if( m_Root[LoggingKey] is not JObject logging )
@@ -200,19 +193,62 @@ public sealed class Cache
 				m_Root[LoggingKey] = logging;
 			}
 
-			logging[LogLevelKey( level )] = enabled;
+			logging[levelName.ToLowerInvariant()] = enabled;
 		}
+
+		Logger.GlobalLogger.SetAllLevels( levelName, enabled, setDefaultState: true );
 	}
 
+	/// <summary>
+	/// Clears all stored level overrides from settings.json and re-enables every level on Logger.GlobalLogger.
+	/// </summary>
 	internal void ResetLogLevels()
 	{
 		lock( m_Lock )
 		{
 			m_Root.Remove( LoggingKey );
 		}
+
+		Logger.GlobalLogger.ResetAllLevels();
 	}
 
-	private static string LogLevelKey( LogLevel level ) => level.ToString().ToLowerInvariant();
+	/// <summary>
+	/// Applies the persisted logging dictionary to Logger.GlobalLogger (used once at startup).
+	/// </summary>
+	internal void ApplyLogLevels()
+	{
+		foreach( string levelName in AppLogger.ToggleableLevels )
+		{
+			Logger.GlobalLogger.SetAllLevels( levelName, IsLogLevelEnabled( levelName ), setDefaultState: true );
+		}
+
+		foreach( KeyValuePair<string, bool> kv in GetLogLevelStates() )
+		{
+			Logger.GlobalLogger.SetAllLevels( kv.Key, kv.Value, setDefaultState: true );
+		}
+	}
+
+	/// <summary>Reads the "logging" section of settings.json as a simple levelName -> enabled dictionary.</summary>
+	internal Dictionary<string, bool> GetLogLevelStates()
+	{
+		lock( m_Lock )
+		{
+			Dictionary<string, bool> states = new Dictionary<string, bool>( StringComparer.OrdinalIgnoreCase );
+
+			if( m_Root[LoggingKey] is JObject logging )
+			{
+				foreach( KeyValuePair<string, JToken?> property in logging )
+				{
+					if( property.Value is { Type: JTokenType.Boolean } token )
+					{
+						states[property.Key] = token.Value<bool>();
+					}
+				}
+			}
+
+			return states;
+		}
+	}
 
 	/// <summary>Reads a value from <see cref="Json"/> using a dot-separated key (e.g. "helloworld.name").</summary>
 	public T? Get<T>( string key, T? defaultValue = default )
