@@ -36,7 +36,8 @@ internal static class AppLogger
 		public Logger.Level? Notice => logger.First( "Notice" );
 		public Logger.Level? Debug => logger.First( "Debug" );
 		public Logger.Level? Trace => logger.First( "Trace" );
-		public Logger.Level? Success => logger.First( "Success" );
+		public Logger.Level Success => logger.FirstOrDefault( "Success" )!;
+		public Logger.Level Failed => logger.FirstOrDefault( "Failed" )!;
 	}
 
 	private const int MaxEntries = 500;
@@ -47,10 +48,7 @@ internal static class AppLogger
 		"Trace",
 		"Debug",
 		"Info",
-		"Success",
-		"Warning",
-		"Error",
-		"Critical"
+		"Warning"
 	};
 
 	private static readonly object s_Lock = new();
@@ -124,6 +122,7 @@ internal static class AppLogger
 			"debug" => LogLevel.Debug,
 			"info" => LogLevel.Info,
 			"success" => LogLevel.Success,
+			"failed" => LogLevel.Failed,
 			"warning" => LogLevel.Warning,
 			"error" => LogLevel.Error,
 			"critical" => LogLevel.Critical,

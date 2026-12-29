@@ -30,7 +30,9 @@ namespace Launcher.Tools;
 
 internal sealed class HelloWorldTool : ITool
 {
-	private static readonly ToolArgument[] s_Arguments =
+	private Logger.Logger m_Logger = Logger.GlobalLogger.FirstOrDefault( "Test helloworld" );
+
+	private readonly ToolArgument[] s_Arguments =
 	{
 		new ToolArgument(
 			"name",
@@ -86,7 +88,7 @@ internal sealed class HelloWorldTool : ITool
 	{
 		if( !ToolArgumentParser.TryParse( s_Arguments, args, out Dictionary<string, object> values, out string? error ) )
 		{
-			app.Log.Error( "hello.error", error );
+			m_Logger.Error.Log( "[helloworld] {0}", error );
 			return 2;
 		}
 
@@ -100,13 +102,13 @@ internal sealed class HelloWorldTool : ITool
 
 		if( repeat < 0 )
 		{
-			app.Log.Error( "hello.repeat_invalid" );
+			m_Logger.Error.Log( "[helloworld] --repeat must be >= 0." );
 			return 2;
 		}
 
 		if( delay < 0 )
 		{
-			app.Log.Error( "hello.delay_invalid" );
+			m_Logger.Error.Log( "[helloworld] --delay must be >= 0." );
 			return 2;
 		}
 
@@ -121,7 +123,7 @@ internal sealed class HelloWorldTool : ITool
 		}
 
 		string suffix = exclaim ? "!" : string.Empty;
-		string greeting = Sentences.Get( "hello.greeting", name, suffix );
+		string greeting = Sentences.Get( "greeting", name, suffix );
 
 		if( upper )
 		{
@@ -134,7 +136,7 @@ internal sealed class HelloWorldTool : ITool
 		{
 			cancellationToken.ThrowIfCancellationRequested();
 			string line = $"[helloworld] {greeting}";
-			app.Log.Print( line );
+			m_Logger.Print( line );
 			lines.Add( line );
 
 			if( delay > 0 && i + 1 < repeat )
@@ -148,11 +150,11 @@ internal sealed class HelloWorldTool : ITool
 		try
 		{
 			await File.WriteAllLinesAsync( outputFile, lines, new UTF8Encoding( false ), cancellationToken ).ConfigureAwait( false );
-			app.Log.Info( "hello.wrote", lines.Count, outputFile );
+			m_Logger.Info?.Log( "[helloworld] Wrote {0} line(s) to {1}", lines.Count, outputFile );
 		}
 		catch( Exception writeError ) when( writeError is IOException or UnauthorizedAccessException )
 		{
-			app.Log.Error( "hello.write_failed", outputFile, writeError.Message );
+			m_Logger.Error.Log( "[helloworld] Could not write '{0}': {1}", outputFile, writeError.Message );
 			return 1;
 		}
 
@@ -163,7 +165,9 @@ internal sealed class HelloWorldTool : ITool
 		config.Exclaim = exclaim;
 		app.Cache.SetObject( "helloworld", config );
 
-		app.Log.Success( "hello.done", repeat, delay.ToString( "R", System.Globalization.CultureInfo.InvariantCulture ), upper, exclaim );
+		m_Logger.Success.Log( "[helloworld] Done ({0} greeting(s), delay={1}s, upper={2}, exclaim={3}).",
+			repeat, delay.ToString( "R", System.Globalization.CultureInfo.InvariantCulture ), upper, exclaim
+		);
 		return 0;
 	}
 

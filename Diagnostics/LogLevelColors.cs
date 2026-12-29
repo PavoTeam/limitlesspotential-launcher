@@ -39,6 +39,7 @@ internal static class LogLevelColors
 	public static readonly Vector4 WarningColor = new( 1.00f, 0.75f, 0.25f, 1f );
 	public static readonly Vector4 ErrorColor = new( 1.00f, 0.35f, 0.35f, 1f );
 	public static readonly Vector4 CriticalColor = new( 1.00f, 0.12f, 0.12f, 1f );
+	public static readonly Vector4 FailedColor = new( 1.00f, 0.12f, 0.12f, 1f );
 
 	public static Vector4 Get( LogLevel level ) => level switch
 	{
@@ -49,6 +50,7 @@ internal static class LogLevelColors
 		LogLevel.Warning => WarningColor,
 		LogLevel.Error => ErrorColor,
 		LogLevel.Critical => CriticalColor,
+		LogLevel.Failed => FailedColor,
 		_ => PrintColor
 	};
 
@@ -61,6 +63,7 @@ internal static class LogLevelColors
 		LogLevel.Warning => ConsoleColor.Yellow,
 		LogLevel.Error => ConsoleColor.DarkRed,
 		LogLevel.Critical => ConsoleColor.Red,
+		LogLevel.Failed => ConsoleColor.Red,
 		_ => ConsoleColor.White
 	};
 }

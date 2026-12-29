@@ -32,6 +32,7 @@ internal enum LogLevel
 	Debug,
 	Info,
 	Success,
+	Failed,
 	Warning,
 	Error,
 	Critical
