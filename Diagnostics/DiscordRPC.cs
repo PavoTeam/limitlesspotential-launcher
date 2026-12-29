@@ -78,7 +78,7 @@ internal sealed class DiscordRPC : IDisposable
 		m_DownloadButton = new Rpc.Button
 		{
 			Label = Sentences.Get( "discord.button_download" ),
-			Url = "https://github.com/PavoTeam/limitlesspotential-launcher/releases"
+			Url = "https://github.com/PavoTeam/limitlesspotential-sdk/releases"
 		};
 		m_DiscordButton = new Rpc.Button
 		{

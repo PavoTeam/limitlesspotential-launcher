@@ -35,11 +35,11 @@ namespace Launcher.GitHub;
 /// </summary>
 internal sealed class GitHubReleaseCache
 {
-	private const int CurrentVersion = 2;
+	private const int CurrentVersion = 3;
 	private const string FolderName = "LimitlessPotentialLauncher";
 	private const string FileName = "github-releases.bin";
 
-	private static readonly byte[] Entropy = Encoding.UTF8.GetBytes( "LimitlessPotentialLauncher.GitHubReleases.v2" );
+	private static readonly byte[] Entropy = Encoding.UTF8.GetBytes( "LimitlessPotentialLauncher.GitHubReleases.v3" );
 
 	private static readonly JsonSerializerOptions JsonOptions = new JsonSerializerOptions
 	{

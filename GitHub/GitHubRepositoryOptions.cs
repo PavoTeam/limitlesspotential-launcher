@@ -27,7 +27,7 @@ namespace Launcher.GitHub;
 internal static class GitHubRepositoryOptions
 {
 	public const string Owner = "PavoTeam";
-	public const string Name = "limitlesspotential-sdk";
+	public const string Name = "limitlesspotential-internal";
 
 	public static string FullName => $"{Owner}/{Name}";
 

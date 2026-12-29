@@ -23,7 +23,7 @@ SOFTWARE.
 **/
 
 using System.Diagnostics;
-using Launcher.Diagnostics;
+using Launcher.Models;
 using Veldrid;
 using Veldrid.Sdl2;
 using Veldrid.StartupUtilities;
@@ -87,6 +87,31 @@ internal static class LauncherWindowHost
 
 		System.Diagnostics.Process? monitoredGameProcess = null;
 		bool launcherSuspendedForGame = false;
+		bool wasMinimized = window.WindowState == WindowState.Minimized;
+		bool windowSuspended = false;
+
+		// Idempotent wrappers over SaveRestore so SDL window-flag lag never double-fires Save or Restore.
+		void SuspendWindow()
+		{
+			if( windowSuspended )
+			{
+				return;
+			}
+
+			windowSuspended = true;
+			SaveRestore.Save();
+		}
+
+		void ResumeWindow()
+		{
+			if( !windowSuspended )
+			{
+				return;
+			}
+
+			windowSuspended = false;
+			SaveRestore.Restore();
+		}
 
 		while( window.Exists )
 		{
@@ -100,15 +125,15 @@ internal static class LauncherWindowHost
 			float deltaSeconds = (float)(currentFrameTime - previousFrameTime).TotalSeconds;
 			previousFrameTime = currentFrameTime;
 
-			imguiRenderer.Update( deltaSeconds, input );
-
-			app.Update();
-			ui.Draw();
+			bool hostChangedWindowState = false;
 
 			if( app.PendingGameProcess is not null )
 			{
 				monitoredGameProcess = app.PendingGameProcess;
 				app.PendingGameProcess = null;
+				hostChangedWindowState = true;
+
+				// Log before Save() clears m_Sentences so the message is formatted localized.
 				app.Log.Print( "window.suspending" );
 
 				try
@@ -129,6 +154,8 @@ internal static class LauncherWindowHost
 				{
 					app.Log.Warning( "window.minimize_failed", ex.Message );
 				}
+
+				SuspendWindow();
 			}
 
 			if( monitoredGameProcess is not null )
@@ -137,9 +164,13 @@ internal static class LauncherWindowHost
 				{
 					if( monitoredGameProcess.HasExited )
 					{
-						app.Log.Success( "window.restored" );
 						monitoredGameProcess.Dispose();
 						monitoredGameProcess = null;
+						hostChangedWindowState = true;
+
+						// Restore m_Sentences before logging so messages use localized strings again.
+						ResumeWindow();
+
 						try
 						{
 							window.WindowState = WindowState.Maximized;
@@ -148,6 +179,8 @@ internal static class LauncherWindowHost
 						{
 							app.Log.Warning( "window.restore_failed", ex.Message );
 						}
+
+						app.Log.Success( "window.restored" );
 
 						if( launcherSuspendedForGame )
 						{
@@ -167,19 +200,42 @@ internal static class LauncherWindowHost
 				{
 					monitoredGameProcess?.Dispose();
 					monitoredGameProcess = null;
+					ResumeWindow();
 				}
 			}
+
+			bool isMinimized = window.WindowState == WindowState.Minimized;
+
+			if( !hostChangedWindowState )
+			{
+				if( isMinimized && !wasMinimized )
+				{
+					SuspendWindow();
+				}
+				else if( !isMinimized && wasMinimized )
+				{
+					ResumeWindow();
+				}
+			}
+
+			wasMinimized = isMinimized;
 
 			if( app.ExitRequested )
 			{
 				break;
 			}
 
-			if( window.WindowState == WindowState.Minimized )
+			// While suspended, do not run Update/Draw: Packages must stay unloaded and m_Sentences is empty.
+			if( windowSuspended || isMinimized )
 			{
-				Thread.Sleep( 1000 );
+				Thread.Sleep( 500 );
 				continue;
 			}
+
+			imguiRenderer.Update( deltaSeconds, input );
+
+			app.Update();
+			ui.Draw();
 
 			commandList.Begin();
 			commandList.SetFramebuffer( graphicsDevice.MainSwapchain.Framebuffer );
@@ -191,6 +247,8 @@ internal static class LauncherWindowHost
 			graphicsDevice.SwapBuffers( graphicsDevice.MainSwapchain );
 		}
 
+		// Ensure m_Sentences is populated again before shutdown cleanup/logs run.
+		ResumeWindow();
 		graphicsDevice.WaitForIdle();
 		dialogs.CancelAll();
 		app.Dialogs = null;

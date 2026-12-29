@@ -40,12 +40,11 @@ internal static class ReleaseCatalogOptions
 	public const string EditorPackage = "editor";
 	public const string UnifiedPackage = "unified";
 
-	public static readonly ReleaseRepository Game = new ReleaseRepository( "PavoTeam", "limitlesspotential", ReleaseChannel.Public, GamePackage );
-
-	public static readonly ReleaseRepository Launcher = new ReleaseRepository(
+	public static readonly ReleaseRepository Sdk = new ReleaseRepository(
 		"PavoTeam",
-		"limitlesspotential-launcher",
+		"limitlesspotential-sdk",
 		ReleaseChannel.Public,
+		GamePackage,
 		LauncherPackage
 	);
 
@@ -65,7 +64,7 @@ internal static class ReleaseCatalogOptions
 
 	public static readonly ReleaseRepository Internal = new ReleaseRepository(
 		"PavoTeam",
-		"limitlesspotential-sdk",
+		"limitlesspotential-internal",
 		ReleaseChannel.Internal,
 		GamePackage,
 		LauncherPackage,
@@ -75,8 +74,7 @@ internal static class ReleaseCatalogOptions
 
 	public static readonly ReleaseRepository[] Repositories =
 	{
-		Game,
-		Launcher,
+		Sdk,
 		Editor,
 		Unified,
 		Internal

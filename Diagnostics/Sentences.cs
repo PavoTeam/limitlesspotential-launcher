@@ -22,6 +22,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 **/
 
+using Launcher.Models;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
@@ -111,6 +112,9 @@ internal static class Sentences
 			m_Sentences = CreateDefaults();
 			RefreshLanguages();
 		}
+
+		// Release m_Sentences when minimized; SetLanguage rebuilds it from disk + providers when maximized/restored.
+		SaveRestore.Register( () => { lock( m_Lock ) { m_Sentences.Clear(); } }, () => { SetLanguage( Language, logDiagnostics: false ); } );
 	}
 
 	public static string Get( string key, params ReadOnlySpan<object?> args )
@@ -142,7 +146,7 @@ internal static class Sentences
 		}
 	}
 
-	public static void SetLanguage( string? language )
+	public static void SetLanguage( string? language, bool logDiagnostics = true )
 	{
 		string code = NormalizeLanguage( language );
 		string dir = Path.Join( AppContext.BaseDirectory, "trans" );
@@ -212,33 +216,36 @@ internal static class Sentences
 			}
 		}
 
-		if( missingFile is not null )
+		if( logDiagnostics )
 		{
-			m_Logger.Error.Log( "language.file_not_found", missingFile );
-		}
-
-		if( loadError is not null )
-		{
-			m_Logger.Error.Log( "language.file_fail_load", path, loadError.Message );
-		}
-
-		if( missingKeys is not null )
-		{
-			foreach( string key in missingKeys )
+			if( missingFile is not null )
 			{
-				m_Logger.Error.Log( "language.key_not_found", Language, key, Path.GetFileName( path ) );
+				m_Logger.Error.Log( "language.file_not_found", missingFile );
 			}
-		}
 
-		if( invalidKeys is not null )
-		{
-			foreach( string key in invalidKeys )
-				m_Logger.Error.Log( "language.key_not_string", Language, key, Path.GetFileName( path ) );
-		}
+			if( loadError is not null )
+			{
+				m_Logger.Error.Log( "language.file_fail_load", path, loadError.Message );
+			}
 
-		if( loaded )
-		{
-			m_Logger.Print( "language.set", Language );
+			if( missingKeys is not null )
+			{
+				foreach( string key in missingKeys )
+				{
+					m_Logger.Error.Log( "language.key_not_found", Language, key, Path.GetFileName( path ) );
+				}
+			}
+
+			if( invalidKeys is not null )
+			{
+				foreach( string key in invalidKeys )
+					m_Logger.Error.Log( "language.key_not_string", Language, key, Path.GetFileName( path ) );
+			}
+
+			if( loaded )
+			{
+				m_Logger.Print( "language.set", Language );
+			}
 		}
 	}
 
