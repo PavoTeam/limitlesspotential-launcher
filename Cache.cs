@@ -55,7 +55,7 @@ public sealed class Cache
 
 	internal Cache( string? filePath, LauncherLog? log )
 	{
-		FilePath = filePath ?? Path.Combine( AppContext.BaseDirectory, SettingsFileName );
+		FilePath = filePath ?? Path.Join( AppContext.BaseDirectory, SettingsFileName );
 		m_Log = log;
 		m_Root = ReadRoot( FilePath, m_Log );
 
@@ -501,7 +501,7 @@ public sealed class Cache
 		{
 			string directory = Path.GetDirectoryName( filePath ) ?? AppContext.BaseDirectory;
 			string stamp = DateTime.Now.ToString( "yyyy-MM-dd_HH-mm-ss", CultureInfo.InvariantCulture );
-			string backup = Path.Combine( directory, $"settings_backup_{stamp}.json" );
+			string backup = Path.Join( directory, $"settings_backup_{stamp}.json" );
 			File.Copy( filePath, backup );
 		}
 		catch( Exception error ) when( error is IOException or UnauthorizedAccessException )

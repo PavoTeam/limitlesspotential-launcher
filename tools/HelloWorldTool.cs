@@ -143,7 +143,7 @@ internal sealed class HelloWorldTool : ITool
 			}
 		}
 
-		string outputFile = Path.Combine( ToolUtil.ResolvePath( outputDir ), "output.txt" );
+		string outputFile = Path.Join( ToolUtil.ResolvePath( outputDir ), "output.txt" );
 
 		try
 		{
