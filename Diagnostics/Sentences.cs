@@ -24,9 +24,10 @@ SOFTWARE.
 
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
-using Launcher.Diagnostics;
 
 namespace Launcher;
+
+public delegate Task<Dictionary<string, string>> LocalizationProvider();
 
 /// <summary>
 /// JSON files in trans/ loaded at startup / language change.
@@ -44,6 +45,33 @@ internal static class Sentences
 
 	// Static reverse lookup (English sentence -> key) so English text descriptions also translate.
 	private static readonly Dictionary<string, string> m_EnglishToKey;
+
+	private static readonly List<LocalizationProvider> m_Providers = new List<LocalizationProvider>();
+
+	/// <summary>
+	/// Register an async function to push back localizations.
+	/// </summary>
+	public static void Register( LocalizationProvider provider )
+	{
+		if( provider is null )
+			return;
+
+		lock( m_Lock )
+		{
+			m_Providers.Add( provider );
+		}
+	}
+
+	/// <summary>
+	/// Register an async function to push back localizations.
+	/// </summary>
+	public static void Register( Func<Dictionary<string, string>> provider )
+	{
+		if( provider is null )
+			return;
+
+		Register( () => Task.FromResult( provider() ) );
+	}
 
 	private static readonly List<string> m_Languages = new List<string>();
 
@@ -306,7 +334,7 @@ internal static class Sentences
 	// Pre-defined translations embeeded
 	private static Dictionary<string, string> CreateDefaults()
 	{
-		return new Dictionary<string, string>( StringComparer.Ordinal )
+		Dictionary<string, string> defaults = new Dictionary<string, string>( StringComparer.Ordinal )
 		{
 			[ "language" ] = "English",
 			[ "menu.game" ] = "Game",
@@ -448,15 +476,6 @@ internal static class Sentences
 			[ "language.file_not_found" ] = "Language file not found: {0}",
 			[ "language.fail_format" ] = "{0}: key name '{1}' has bad formating.",
 			[ "language.file_fail_load" ] = "Failed to load language file '{0}'\n{1}",
-
-
-			// =================================================
-			// Discord
-			// =================================================
-			[ "discord.rpc_connected" ] = "Connected to Discord RPC.",
-			[ "discord.rpc_disconnected" ] = "Disconnected from Discord RPC.",
-			[ "discord.rpc_connect_failed" ] = "Could not connect Discord Rich Presence: {0}",
-			[ "discord.button_download" ] = "Download",
 
 			[ "log.invalid_path" ] = "Invalid path: {0}",
 			[ "log.game_dir_not_found" ] = "Game directory not found: {0}",
@@ -712,5 +731,40 @@ internal static class Sentences
 			[ "updater.remove_dir_failed" ] = "Could not remove {0}: {1}",
 			[ "github.unknown_user" ] = "unknown"
 		};
+
+		LocalizationProvider[] providers;
+
+		lock( m_Lock )
+		{
+			providers = m_Providers.ToArray();
+		}
+
+		if( providers.Length > 0 )
+		{
+			Dictionary<string, string>[] results = Task.Run( async () =>
+			{
+				Task<Dictionary<string, string>>[] tasks = new Task<Dictionary<string, string>>[ providers.Length ];
+
+				for( int i = 0; i < providers.Length; i++ )
+				{
+					tasks[ i ] = providers[ i ]();
+				}
+
+				return await Task.WhenAll( tasks ).ConfigureAwait( false );
+			} ).GetAwaiter().GetResult();
+
+			foreach( Dictionary<string, string> dict in results )
+			{
+				if( dict is null )
+					continue;
+
+				foreach( KeyValuePair<string, string> kv in dict )
+				{
+					defaults[ kv.Key ] = kv.Value;
+				}
+			}
+		}
+
+		return defaults;
 	}
 }

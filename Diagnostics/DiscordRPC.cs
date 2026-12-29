@@ -60,6 +60,18 @@ internal sealed class DiscordRPC : IDisposable
 	private bool m_Disposed;
 	private bool m_Enabled;
 
+    [System.Runtime.CompilerServices.ModuleInitializer]
+    internal static void ModuleInitializer()
+    {
+        Sentences.Register( () => new Dictionary<string, string>
+        {
+			[ "discord.rpc_connected" ] = "Connected to Discord RPC.",
+			[ "discord.rpc_disconnected" ] = "Disconnected from Discord RPC.",
+			[ "discord.rpc_connect_failed" ] = "Could not connect Discord Rich Presence: {0}",
+			[ "discord.button_download" ] = "Download",
+        } );
+    }
+
 	public DiscordRPC( LauncherApp app )
 	{
 		m_App = app;
