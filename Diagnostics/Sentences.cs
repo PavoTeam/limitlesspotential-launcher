@@ -42,7 +42,7 @@ internal static class Sentences
 	private static readonly object m_Lock = new();
 
 	// Single in-memory dictionary: reset to English defaults and updated in place on language change.
-	private static Dictionary<string, string> m_Sentences;
+	private static Dictionary<string, string> m_Sentences = new Dictionary<string, string>();
 
 	private static readonly List<LocalizationProvider> m_Providers = new List<LocalizationProvider>();
 
@@ -88,28 +88,10 @@ internal static class Sentences
 
 	static Sentences()
 	{
-		string path = Path.Join( AppContext.BaseDirectory, "trans", DefaultLanguage + ".json" );
-
-		try
-		{
-			string? directory = Path.GetDirectoryName( path );
-
-			if( !string.IsNullOrEmpty( directory ) )
-				Directory.CreateDirectory( directory );
-
-			File.WriteAllText( path,
-				JsonConvert.SerializeObject( CreateDefaults(), Formatting.Indented ),
-				new System.Text.UTF8Encoding( encoderShouldEmitUTF8Identifier: false )
-			);
-		}
-		catch( Exception error ) when( error is IOException or UnauthorizedAccessException )
-		{
-			m_Logger.Warning?.Log( $"Failed to write default language file \"{path}\"\n{error.Message}" );
-		}
-
 		lock( m_Lock )
 		{
-			m_Sentences = CreateDefaults();
+			// Too soon to load! wait for ModuleInitializer to call on Sentences.Register.
+			// m_Sentences = CreateDefaults();
 			RefreshLanguages();
 		}
 
@@ -715,6 +697,33 @@ internal static class Sentences
 			}
 		}
 
+		if( !m_WritedFile )
+		{
+			string path = Path.Join( AppContext.BaseDirectory, "trans", DefaultLanguage + ".json" );
+
+			try
+			{
+				string? directory = Path.GetDirectoryName( path );
+
+				if( !string.IsNullOrEmpty( directory ) )
+				{
+					Directory.CreateDirectory( directory );
+				}
+
+				File.WriteAllText( path, JsonConvert.SerializeObject( defaults, Formatting.Indented ),
+					new System.Text.UTF8Encoding( encoderShouldEmitUTF8Identifier: false )
+				);
+
+				m_WritedFile = true;
+			}
+			catch( Exception error ) when( error is IOException or UnauthorizedAccessException )
+			{
+				m_Logger.Warning?.Log( $"Failed to write default language file \"{path}\"\n{error.Message}" );
+			}
+		}
+
 		return defaults;
 	}
+
+	private static bool m_WritedFile;
 }
