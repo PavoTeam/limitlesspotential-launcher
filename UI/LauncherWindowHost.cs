@@ -29,6 +29,9 @@ using Veldrid.Sdl2;
 using Veldrid.StartupUtilities;
 
 namespace Launcher.UI;
+using System.Diagnostics;
+using System.Runtime;
+using System.Runtime.InteropServices;
 
 internal static class LauncherWindowHost
 {
@@ -74,6 +77,9 @@ internal static class LauncherWindowHost
 
 		window.Resized += () =>
 		{
+			if( window.WindowState == WindowState.Minimized || window.Width <= 0 || window.Height <= 0 )
+				return;
+
 			graphicsDevice.MainSwapchain.Resize( (uint)window.Width, (uint)window.Height );
 			imguiRenderer.WindowResized( window.Width, window.Height );
 		};
@@ -100,6 +106,23 @@ internal static class LauncherWindowHost
 
 			windowSuspended = true;
 			SaveRestore.Save();
+
+			graphicsDevice.WaitForIdle();
+
+			GCSettings.LargeObjectHeapCompactionMode = GCLargeObjectHeapCompactionMode.CompactOnce;
+
+			GC.Collect( GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true );
+			GC.WaitForPendingFinalizers();
+			GC.Collect( GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true );
+
+			if( OperatingSystem.IsWindows() )
+			{
+				EmptyWorkingSet( Process.GetCurrentProcess().Handle );
+			}
+			else if( OperatingSystem.IsLinux() )
+			{
+				malloc_trim(0);
+			}
 		}
 
 		void ResumeWindow()
@@ -253,4 +276,11 @@ internal static class LauncherWindowHost
 		dialogs.CancelAll();
 		app.Dialogs = null;
 	}
+
+    [DllImport("psapi.dll", SetLastError = true)]
+    private static extern bool EmptyWorkingSet(IntPtr hProcess);
+
+	//-TODO Me not sure if this is right.
+    [DllImport("libc", SetLastError = true)]
+    private static extern int malloc_trim(nuint pad);
 }
