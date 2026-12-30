@@ -22,6 +22,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 **/
 
+using System.Collections.Immutable;
 using Launcher.Models;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
@@ -710,7 +711,7 @@ internal static class Sentences
 					Directory.CreateDirectory( directory );
 				}
 
-				File.WriteAllText( path, JsonConvert.SerializeObject( defaults, Formatting.Indented ),
+				File.WriteAllText( path, JsonConvert.SerializeObject( defaults.ToImmutableSortedDictionary(), Formatting.Indented ),
 					new System.Text.UTF8Encoding( encoderShouldEmitUTF8Identifier: false )
 				);
 
