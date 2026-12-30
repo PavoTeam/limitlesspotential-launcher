@@ -97,7 +97,19 @@ internal static class Sentences
 		}
 
 		// Release m_Sentences when minimized; SetLanguage rebuilds it from disk + providers when maximized/restored.
-		SaveRestore.Register( () => { lock( m_Lock ) { m_Sentences.Clear(); } }, () => { SetLanguage( Language, logDiagnostics: false ); } );
+		SaveRestore.Register(
+			() =>
+			{
+				lock( m_Lock )
+				{
+					m_Sentences.Clear();
+				}
+			},
+			() =>
+			{
+				SetLanguage( Language, logDiagnostics: false );
+			}
+		);
 	}
 
 	public static string Get( string key, params ReadOnlySpan<object?> args )
@@ -407,11 +419,9 @@ internal static class Sentences
 			[ "github.open_github" ] = "Open GitHub",
 			[ "github.close" ] = "Close",
 			[ "window.suspending" ] = "Suspending launcher data and minimizing while game is running.",
-			[ "window.suspend_failed" ] = "Could not suspend launcher data: {0}",
 			[ "window.minimize_failed" ] = "Could not minimize launcher window: {0}",
 			[ "window.restored" ] = "Game exited; restoring launcher window.",
 			[ "window.restore_failed" ] = "Could not restore launcher window: {0}",
-			[ "window.resume_failed" ] = "Could not resume launcher data: {0}",
 			[ "app.github_login_required" ] = "You must be logged into GitHub to access internal packages/releases.",
 			[ "app.github_login_required_hint" ] = "Use Settings > Github > Log in, or run: lp --github-login",
 

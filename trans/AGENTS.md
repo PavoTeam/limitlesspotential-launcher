@@ -29,4 +29,8 @@ Follow these rules whenever asked to update, sync, or create translation files i
    - Preserve escape sequences such as `\n` and `\t` exactly as they appear in `english.json`.
 
 6. **Output Format:**
-   - Write valid UTF-8 JSON (without BOM) formatted with 0-space indentation and a trailing newline.
+   - Write valid UTF-8 JSON (without BOM).
+   - Put one key/value property on each line.
+   - Do not use indentation, tabs, or spaces around JSON separators (`:` and `,`).
+   - Format the root object as `{` on its own first line, each property as `"key":"value"`, and `}` on its own final line.
+   - End the file with exactly one newline.

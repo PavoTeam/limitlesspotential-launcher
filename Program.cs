@@ -53,7 +53,7 @@ internal static class Program
 
 			LauncherUpdater.CleanupStaleDirectories();
 
-			using LauncherApp app = new LauncherApp( echoToConsole: false, cache: cache, enableDiscord: args.Length == 0 );
+			using LauncherApp app = new LauncherApp( cache, ( args.Length == 0 ) );
 
 			try
 			{

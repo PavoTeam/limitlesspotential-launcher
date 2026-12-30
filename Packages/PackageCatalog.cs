@@ -35,7 +35,7 @@ using Newtonsoft.Json.Linq;
 
 namespace Launcher.Packages;
 
-internal sealed class PackageCatalog : ISuspensible
+internal sealed class PackageCatalog
 {
 	private const string PackageManifestPath = "src/package.json";
 	private const string InstalledManifestPath = "lp/manifest.json";
@@ -272,16 +272,6 @@ internal sealed class PackageCatalog : ISuspensible
 
 		loadCancellation?.Cancel();
 		installCancellation?.Cancel();
-	}
-
-	public void SuspendForGame()
-	{
-		Clear();
-	}
-
-	public void ResumeAfterGame()
-	{
-		Refresh();
 	}
 
 	public IReadOnlyList<PackageStatus> GetStatuses()

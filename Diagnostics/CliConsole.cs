@@ -180,7 +180,7 @@ internal static class CliConsole
 
 	public static void WriteLine( string line, LogLevel level )
 	{
-		bool isError = level is LogLevel.Critical or LogLevel.Error or LogLevel.Warning;
+		bool isError = level is LogLevel.Critical or LogLevel.Error or LogLevel.Warning or LogLevel.Failed;
 
 		lock( s_Lock )
 		{

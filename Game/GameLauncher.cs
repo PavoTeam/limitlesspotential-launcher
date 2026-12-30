@@ -27,6 +27,7 @@ using Launcher.Diagnostics;
 
 namespace Launcher.Game;
 
+// -TODO This should maybe be an instantiated class instead and keep PID.
 internal static class GameLauncher
 {
 	public static bool TryLaunch( string? halfLifeDirectory, LauncherLog log, out string statusMessage, out Process? gameProcess )

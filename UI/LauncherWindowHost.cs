@@ -92,7 +92,6 @@ internal static class LauncherWindowHost
 		TimeSpan previousFrameTime = stopwatch.Elapsed;
 
 		System.Diagnostics.Process? monitoredGameProcess = null;
-		bool launcherSuspendedForGame = false;
 		bool wasMinimized = window.WindowState == WindowState.Minimized;
 		bool windowSuspended = false;
 
@@ -161,16 +160,6 @@ internal static class LauncherWindowHost
 
 				try
 				{
-					app.SuspendForGameRun();
-					launcherSuspendedForGame = true;
-				}
-				catch( Exception ex )
-				{
-					app.Log.Warning( "window.suspend_failed", ex.Message );
-				}
-
-				try
-				{
 					window.WindowState = WindowState.Minimized;
 				}
 				catch( Exception ex )
@@ -204,19 +193,6 @@ internal static class LauncherWindowHost
 						}
 
 						app.Log.Success( "window.restored" );
-
-						if( launcherSuspendedForGame )
-						{
-							launcherSuspendedForGame = false;
-							try
-							{
-								app.ResumeFromGameRun();
-							}
-							catch( Exception ex )
-							{
-								app.Log.Warning( "window.resume_failed", ex.Message );
-							}
-						}
 					}
 				}
 				catch( Exception )

@@ -37,15 +37,30 @@ internal sealed class LauncherApp : IDisposable
 	private bool m_WasSignedIn;
 	private bool m_Disposed;
 
-	public LauncherApp( bool echoToConsole = false, Cache? cache = null, bool enableDiscord = true )
+	public LauncherApp( Cache cache, bool hasUserInterface )
 	{
-		Log = new LauncherLog( echoToConsole );
-		Cache = cache ?? new Cache( null, Log );
+		Log = new LauncherLog( false );
+		Cache = cache;
 		Cache.ApplyLogLevels();
 		GitHub = new GitHubAuth( new GitHubTokenStore() );
 		GitHubReleases = new GitHubReleaseCatalog( GitHub );
 		Packages = new PackageCatalog( GitHub, GitHubReleases );
-		DiscordPresence = enableDiscord ? new DiscordRPC( this ) : null;
+
+		if( hasUserInterface )
+		{
+			SaveRestore.Register(
+				() =>
+				{
+					Packages.Clear();
+				},
+				() =>
+				{
+					Packages.Refresh();
+				}
+			);
+
+			DiscordPresence = new DiscordRPC( this );
+		}
 
 		GitHub.RestoreSession();
 	}
@@ -197,16 +212,6 @@ internal sealed class LauncherApp : IDisposable
 		m_HalfLifeDirectoryDetected = valid;
 
 		return valid;
-	}
-
-	public void SuspendForGameRun()
-	{
-		Packages.SuspendForGame();
-	}
-
-	public void ResumeFromGameRun()
-	{
-		Packages.ResumeAfterGame();
 	}
 
 	public void Dispose()
